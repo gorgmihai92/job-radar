@@ -14,6 +14,8 @@ which opens only with that profile's key. Profiles are never committed to git.
 
 - macOS or Linux, Python 3.11+, Google Chrome (for PDFs; without it you get HTML files to print).
 - An **Anthropic API key** (console.anthropic.com). You pay Anthropic directly.
+- **Claude Code** (or the Code tab of the Claude desktop app) to build your profile with the `job-radar-profile` skill;
+  without it, the built-in setup does the same with your API key (about $0.25).
 - Optional: a **Treg token** (treg.to) for the daily job search across employer career pages and LinkedIn.
   Without it, the radar only reads the free public job boards of companies you list.
 
@@ -168,5 +170,21 @@ In `profiles/<name>/config.toml`:
 - Application forms built with script (Ashby and others) cannot be read from the page; the packet says so.
 - The cards' one-line "why you fit" comes from a fast, cheap model and can overstate; packets check every claim
   against your facts.
-- `radar schedule` writes a macOS `launchd` job; on Linux it prints the cron line to add.
+- Made for macOS: `setup.command`, the daily search and the background page use macOS tools. On Linux,
+  `radar schedule` prints the cron line to add and the rest runs from the terminal; Windows is not supported.
+- PDFs are made with Google Chrome (headless); without it you get HTML files to print yourself.
 - Profiles live in `profiles/` of this folder (or `RADAR_HOME`). Install with `pip install -e .` from the clone.
+
+## Development
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
+.venv/bin/python -m pytest
+```
+
+The tests run offline: Claude is replaced by a stand-in (`RADAR_FAKE_LLM=1`) and no network call is made.
+Without pytest: `.venv/bin/python tests/test_offline.py`.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).

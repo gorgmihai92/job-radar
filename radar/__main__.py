@@ -1,8 +1,9 @@
 """radar [--profile NAME] <command>
 
   init NAME --cv FILE [--extra FILE ...] [--answers FILE]
-  write-profile NAME --input FILE.json [--update]   (the job-radar-profile skill in Claude writes a profile)
                          create a profile from a CV: sourced fact file (checked), lanes, rules, keys
+  write-profile NAME --input FILE.json [--update]
+                         write a profile drafted and checked in Claude (the job-radar-profile skill)
   profiles               list profiles
   check                  check the profile's facts, keys and settings without spending anything
   run [--fixture FILE]   fetch, apply hard rules, score, update the radar

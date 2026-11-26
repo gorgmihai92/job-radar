@@ -1,5 +1,5 @@
 """Offline checks: no network, no Claude calls (RADAR_FAKE_LLM=1), no real profile touched.
-Run:  .venv/bin/python tests/test_offline.py"""
+Run:  .venv/bin/python -m pytest      (or without pytest: .venv/bin/python tests/test_offline.py)"""
 import json
 import os
 import shutil
@@ -293,15 +293,6 @@ def test_init():
     print("init check passed")
 
 
-if __name__ == "__main__":
-    test_profiles()
-    test_pipeline()
-    test_treg()
-    test_flood()
-    test_letter_edit()
-    test_tomlw()
-    test_init()
-    print("all offline checks passed")
 
 
 def test_setup_page():
@@ -402,8 +393,6 @@ def test_setup_page():
     print("setup page check passed")
 
 
-if __name__ == "__main__":
-    test_setup_page()
 
 
 def test_settings():
@@ -516,8 +505,6 @@ def test_settings():
     print("settings check passed")
 
 
-if __name__ == "__main__":
-    test_settings()
 
 
 def test_settings_lists():
@@ -559,8 +546,6 @@ def test_settings_lists():
     print("settings list check passed")
 
 
-if __name__ == "__main__":
-    test_settings_lists()
 
 
 def test_settings_gaps():
@@ -593,8 +578,6 @@ def test_settings_gaps():
     print("settings gap check passed")
 
 
-if __name__ == "__main__":
-    test_settings_gaps()
 
 
 def test_fact_gate():
@@ -894,3 +877,10 @@ def test_update_keeps_person_lines():
         os.environ["RADAR_HOME"] = keep_home
         profile.activate(keep)
     print("update person-lines check passed")
+
+
+if __name__ == "__main__":          # without pytest: every check, in file order
+    names = [n for n in list(globals()) if n.startswith("test_")]
+    for n in names:
+        globals()[n]()
+    print(f"all {len(names)} offline checks passed")

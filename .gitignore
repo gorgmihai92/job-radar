@@ -14,3 +14,4 @@ __pycache__/
 *.docx
 *.db
 answers*.toml
+.pytest_cache/
