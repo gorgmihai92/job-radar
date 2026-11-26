@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-radar"
+version = "0.2.0"
+description = "A personal job radar: daily search, hard rules in code, Claude fit scoring, sourced résumés and cover letters."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["anthropic>=2.0", "truststore>=0.9"]
+
+[project.scripts]
+radar = "radar.__main__:cli"
+
+[tool.setuptools]
+packages = ["radar"]
+
+[tool.setuptools.package-data]
+radar = ["defaults.toml"]

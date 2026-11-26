@@ -1,0 +1,83 @@
+# Synthetic test profile (not a real person).
+[person]
+name = "Test Person"
+headline = "Product designer"
+email = "test@example.com"
+phone = ""
+location = "Bucharest, Romania"
+work_preference = "Based in Bucharest. Open to remote roles in Europe, or relocating to Denmark."
+work_rights = "EU"
+links = []
+source = "test"
+
+[variants.product]
+label = "Product designer"
+tags = ["core", "product"]
+
+[variants.full]
+label = "Full CV"
+tags = ["*"]
+
+[[fact]]
+id = "sum-product"
+kind = "summary"
+text = "Product designer for complex tools."
+source = "test"
+tags = ["product"]
+
+[[fact]]
+id = "role-acme"
+kind = "role"
+title = "Senior Product Designer"
+org = "Acme"
+start = "Mar 2021"
+end = "Feb 2026"
+family = "design"
+text = ""
+source = "test"
+tags = ["core"]
+
+[[fact]]
+id = "acme-ds"
+kind = "bullet"
+parent = "role-acme"
+text = "Built the design system."
+source = "test"
+tags = ["core"]
+
+[[fact]]
+id = "role-old"
+kind = "role"
+title = "Business Analyst"
+org = "Old Co"
+start = "Mar 2018"
+end = "Feb 2021"
+family = "business analysis"
+text = ""
+source = "test"
+tags = ["core"]
+
+[[fact]]
+id = "role-intern"
+kind = "role"
+title = "Intern"
+org = "Old Co"
+start = "Jun 2017"
+end = "Aug 2017"
+text = ""
+source = "test"
+tags = ["full"]
+
+[[fact]]
+id = "edu-ba"
+kind = "education"
+text = "BA, Test University (2017)."
+source = "test"
+tags = ["core"]
+
+[[fact]]
+id = "lang"
+kind = "language"
+text = "Romanian (native), English (C1)"
+source = "test"
+tags = ["core"]

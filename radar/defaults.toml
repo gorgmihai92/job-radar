@@ -1,0 +1,63 @@
+# Shared defaults. A profile's config.toml overrides any of these (tables merge, lists replace).
+# Person-specific settings (places, lanes, title filter, avoid list) live in the profile, not here.
+
+[models]
+# Each task on the cheapest model that does it well (measured on real runs, 26 Nov 2026):
+score = "claude-haiku-5-5"       # fit scoring, many jobs a day: Haiku, low effort, 10 jobs per request, profile cached (~$0.0025 per 10 jobs)
+packet = "claude-sonnet-5-5"     # résumé picks, cover letter, form answers, per role you choose: Sonnet, medium effort (~$0.02 per packet)
+onboard_draft = "claude-sonnet-5-5"  # drafting the fact file from the CV: careful extraction, Sonnet is enough (once per person)
+onboard_check = "claude-opus-5-5"    # the independent check of every fact: the safeguard, so Opus at high effort (once per person)
+lanes = "claude-sonnet-5-5"      # proposing lanes and the title filter (once per person)
+jobs_per_score_call = 10
+max_desc_chars = 3000            # job text sent to the scorer is cut here to keep cost flat
+
+[prices]                         # USD per million tokens, for the cost report
+"claude-haiku-5-5" = { input = 0.10, output = 0.50, cache_read = 0.01 }
+"claude-sonnet-5-5" = { input = 2.00, output = 10.00, cache_read = 0.10 }
+"claude-opus-5-5" = { input = 4.00, output = 20.00, cache_read = 0.20 }
+
+[rules]                          # hard rules, enforced in code before any model sees a job
+allow_locations = ["remote"]     # a job passes if it is remote, or its location names one of these
+remote_ok = true
+exclude_location_words = []      # e.g. ["us only", "canada only"] for someone who cannot work there
+remote_only_in = []              # remote jobs must name one of these countries (set by init for "my country")
+remote_blocked_if_only = []      # remote jobs whose listed countries are ALL in this list are dropped
+exclude_title_words = ["intern", "internship", "working student", "werkstudent", "praktikant", "praktikum",
+  "junior", "jr", "apprentice", "trainee", "graduate", "entry level", "entry-level"]
+avoid_companies = []
+max_per_company = 3              # per run; floods of one company's or agency's postings beyond this are not scored
+max_age_days = 30
+fit_threshold = 6                # 0-10; below this a scored job is dropped from the radar
+card_days = 21                   # an open card nobody saved leaves the radar after this many days (Report can bring it back)
+liveness_days = 7                # saved roles are checked for a closed posting this often (no model, no Treg cost)
+
+[notify]
+enabled = true                   # a Mac notification when a search fails, or finds a role at or above min_fit
+min_fit = 9
+
+[treg]
+# Broad discovery through Treg -> Hirebase (employer career pages + LinkedIn). $0.0015 per job returned,
+# empty pages free. Needs TREG_TOKEN in the profile's .env.
+enabled = "auto"                 # "auto": on when the profile's .env has TREG_TOKEN; true/false to force
+per_query_limit = 10             # main search, per place group
+extra_query_limit = 5            # extra search, per place group (0 turns it off)
+main_lane_weight = 7
+extra_lane_weight = 5
+max_cost_per_run = 0.10          # USD; queries that would pass it are skipped and reported
+cost_per_job = 0.0015
+first_run_days = 14              # used only when there is no previous run
+title_filter = []                # only these kinds of titles are returned; "-word" excludes
+experience_levels = ["Mid-Level", "Senior", "Principal / Staff / Lead"]
+exclude_job_board = []
+remote = true
+remote_geo = []                  # e.g. [{ city = "Europe" }]: only remote jobs listed there
+onsite_places = []               # e.g. [{ city = "Bucharest", country = "Romania" }]
+
+[watchlist]                      # free public boards of companies you name (slug from the board URL)
+greenhouse = []
+lever = []
+ashby = []
+
+[server]
+port = 8787
+require_key = true               # the page opens only via the link `radar serve` prints; false on a computer only you use

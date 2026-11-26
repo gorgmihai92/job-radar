@@ -1,0 +1,89 @@
+# EXAMPLE PROFILE (a made-up person) to show the format. Create your own with:
+#   radar init <your-name> --cv path/to/cv.pdf
+#
+# Every fact has a `source`: where it can be checked. The résumé is rendered from these
+# lines verbatim; Claude only chooses which ones, and cites their ids in letters and answers.
+# kinds: summary | role | bullet (needs parent = a role id) | education | course | mentoring | skill | language | award
+# tags pick résumé variants: "core" goes in every variant; "*" in a variant's tags means everything.
+# A role's `family` groups it for experience totals; `context` describes the company for the letter writer.
+
+[person]
+name = "Alex Example"
+headline = "Product designer"
+email = "alex@example.com"
+phone = ""
+location = "Lisbon, Portugal"
+work_preference = "Based in Lisbon. Open to remote roles in Europe."
+work_rights = "EU"
+links = ["example.com"]
+source = "CV p.1"
+
+[variants.product]
+label = "Product designer"
+tags = ["core", "product"]
+
+[variants.full]
+label = "Full CV"
+tags = ["*"]
+
+[[fact]]
+id = "sum-product"
+kind = "summary"
+text = "Product designer who takes complex tools from research to shipped design systems."
+source = "CV p.1 summary"
+tags = ["product"]
+
+[[fact]]
+id = "role-acme"
+kind = "role"
+title = "Senior Product Designer"
+org = "Acme Analytics"
+start = "Mar 2021"
+end = "present"
+family = "design"
+context = "B2B analytics software."
+text = ""
+source = "CV p.1"
+tags = ["core"]
+
+[[fact]]
+id = "acme-ds"
+kind = "bullet"
+parent = "role-acme"
+text = "Built the design system used by 4 product teams."
+source = "CV p.1"
+tags = ["core"]
+
+[[fact]]
+id = "role-studio"
+kind = "role"
+title = "Product Designer"
+org = "Example Studio"
+start = "Sep 2017"
+end = "Feb 2021"
+family = "design"
+text = ""
+source = "CV p.1"
+tags = ["core"]
+
+[[fact]]
+id = "studio-research"
+kind = "bullet"
+parent = "role-studio"
+text = "Ran usability tests for 12 client products."
+source = "CV p.1"
+tags = ["product"]
+
+[[fact]]
+id = "edu-ba"
+kind = "education"
+text = "BA in Communication Design, University of Lisbon (2017)."
+source = "CV p.2"
+tags = ["core"]
+
+[[fact]]
+id = "lang"
+kind = "language"
+text = "Portuguese (native), English (C1)"
+source = "CV p.2"
+tags = ["core"]

@@ -1,0 +1,33 @@
+[rules]
+allow_locations = ["remote", "europe", "emea", "eu", "romania", "bucharest", "denmark", "copenhagen"]
+remote_blocked_if_only = ["United Kingdom", "UK", "United States", "USA", "Canada", "India"]
+exclude_title_words = ["intern", "internship", "junior", "jr", "graduate", "engineer", "developer"]
+
+[treg]
+title_filter = ["designer", "UX", "-engineer", "-graphic"]
+remote_geo = [{ city = "Europe" }]
+onsite_places = [{ city = "Bucharest", country = "Romania" }, { country = "Denmark" }]
+
+[server]
+port = 8799
+
+[[lanes]]
+id = "product-design"
+name = "Product design"
+description = "Designing complex products and design systems."
+phrases = ["senior product designer", "lead product designer"]
+weight = 9
+
+[[lanes]]
+id = "research"
+name = "Research and strategy"
+description = "Research, foresight and strategy."
+phrases = ["foresight research strategist"]
+weight = 6
+
+[[lanes]]
+id = "partnerships"
+name = "Partnerships"
+description = "Business development."
+phrases = ["partnerships manager"]
+weight = 2

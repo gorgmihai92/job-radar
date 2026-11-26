@@ -1,0 +1,16 @@
+# Everyone's own profile stays on their computer: facts, CV, keys, database.
+profiles/*
+!profiles/example/
+.env
+.venv/
+data/
+__pycache__/
+*.egg-info/
+.DS_Store
+# local tooling and stray personal files
+.claude/*
+!.claude/skills/
+*.pdf
+*.docx
+*.db
+answers*.toml

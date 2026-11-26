@@ -1,0 +1,521 @@
+"""Daily run: fetch -> hard rules in code -> batched fit scoring -> radar cards.
+Plus feedback that moves lane weights."""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import time
+import tomllib
+import traceback
+
+from . import db, facts, llm, profile, sources
+
+
+def load_env():
+    profile.active().load_env()
+
+
+def load_config():
+    return profile.active().config()
+
+
+def job_id(j):
+    key = j.get("url") or f"{j['company']}|{j['title']}|{j['location']}"
+    return hashlib.sha1(key.lower().encode()).hexdigest()[:16]
+
+
+def _word(w, text):
+    return re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", text) is not None
+
+
+CO_SUFFIX = re.compile(r"\b(inc|incorporated|ltd|limited|llc|llp|plc|gmbh|ag|sa|sas|sarl|srl|s\.r\.l|bv|b\.v|nv|ab|as|aps|oy|oyj|"
+                       r"spa|s\.p\.a|kg|co|corp|corporation|company|group|holding|holdings|technologies|technology|labs)\b\.?", re.I)
+
+
+def company_key(name):
+    """'Acme Labs GmbH' and 'acme' match: case, punctuation and legal endings ignored."""
+    s = re.sub(r"[^\w\s]", " ", str(name or "").lower().replace("&", " and "))
+    words = s.split()
+    k = len(words)
+    while k > 1 and len(words[k - 1]) == 1:      # S.R.L. / B.V. -> srl / bv
+        k -= 1
+    if k < len(words) - 1:
+        words = words[:k] + ["".join(words[k:])]
+    while len(words) > 1 and CO_SUFFIX.fullmatch(words[-1]):
+        words.pop()
+    return " ".join(words)
+
+
+def rule_check(cfg, j, now=None):
+    """Return a reason string if the job breaks a hard rule, else None."""
+    r = cfg["rules"]
+    title = (j["title"] or "").lower()
+    loc = (j["location"] or "").lower()
+    if any(_word(w, title) for w in r["exclude_title_words"]):
+        return "excluded title word"
+    if company_key(j["company"]) in {company_key(c) for c in r["avoid_companies"]} - {""}:
+        return "avoid-list company"
+    if any(_word(w, loc) for w in r.get("exclude_location_words", [])):
+        return "location"
+    if j.get("remote") and not r.get("remote_ok", True):  # not looking for remote work
+        return "location"
+    if j.get("remote") and r.get("remote_only_in"):  # remote, but only within the person's own country
+        only = {c.lower() for c in r["remote_only_in"]}
+        cs = {c.lower() for c in (j.get("ext") or {}).get("countries", [])}
+        if (cs and not cs & only) or (not cs and not any(_word(c, loc) for c in only)):
+            return "location"
+    if j.get("remote"):
+        blocked = {c.lower() for c in r.get("remote_blocked_if_only", [])}
+        countries = {c.lower() for c in (j.get("ext") or {}).get("countries", [])}
+        if countries:
+            if countries <= blocked:
+                return "location"
+        else:  # no country list (stored jobs, other sources): read the location text
+            named = [c for c in blocked if _word(c, loc)]
+            others = [a for a in r["allow_locations"] if a != "remote" and _word(a, loc)]
+            if named and not others:
+                return "location"
+    if not ((r["remote_ok"] and j.get("remote")) or any(_word(a, loc) for a in r["allow_locations"])):
+        return "location"
+    if j.get("posted") and r.get("max_age_days"):
+        try:
+            p = dt.datetime.fromisoformat(j["posted"].replace("Z", "+00:00"))
+            if p.tzinfo is None:
+                p = p.replace(tzinfo=dt.timezone.utc)
+            if (now or dt.datetime.now(dt.timezone.utc)) - p > dt.timedelta(days=r["max_age_days"]):
+                return "too old"
+        except ValueError:
+            pass
+    return None
+
+
+def rank_of(fit, weight):
+    return round(fit * (0.6 + 0.04 * max(0.0, min(10.0, weight))), 3)
+
+
+def _lane_text(lanes):
+    return " ".join(f"{l['name']}" + (f" ({', '.join(l['phrases'][:6])})" if l.get("phrases") else "") + f": {l['description']}"
+                    for l in lanes)
+
+
+def save_lane(con, b, new=False):
+    """Edit a lane (or add one) and re-rank its cards at once; an inactive lane's cards sink to half rank."""
+    name = " ".join(str(b.get("name") or "").split())[:80]
+    desc = " ".join(str(b.get("description") or "").split())[:600]
+    phrases = [" ".join(str(x).split())[:80] for x in (b.get("phrases") or []) if str(x).strip()][:12]
+    weight = max(0.0, min(10.0, float(b.get("weight", 5))))
+    active = int(bool(b.get("active", True)))
+    if new:
+        if not name or not desc:
+            raise ValueError("Give the lane a name and a description of the work.")
+        lid = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "lane"
+        if lid == "none":                 # "none" is the scorer's "fits no lane"
+            lid = "lane-none"
+        base, k = lid, 2
+        while con.execute("SELECT 1 FROM lanes WHERE id=?", (lid,)).fetchone():
+            lid, k = f"{base}-{k}", k + 1
+        con.execute("INSERT INTO lanes(id,name,description,phrases,weight,active) VALUES(?,?,?,?,?,?)",
+                    (lid, name, desc, json.dumps(phrases), weight, active))
+    else:
+        lid = str(b["id"])
+        if not con.execute("SELECT 1 FROM lanes WHERE id=?", (lid,)).fetchone():
+            raise KeyError(lid)
+        con.execute("UPDATE lanes SET weight=?, active=?, description=?, phrases=? WHERE id=?",
+                    (weight, active, desc, json.dumps(phrases), lid))
+        for r in con.execute("SELECT id, fit FROM jobs WHERE lane=? AND fit IS NOT NULL", (lid,)).fetchall():
+            con.execute("UPDATE jobs SET rank=? WHERE id=?", (rank_of(r["fit"], weight) * (1 if active else 0.5), r["id"]))
+    con.commit()
+    return lid
+
+
+TASTE_REASONS = ("wrong kind of work", "don't like the project", "too senior", "too junior")
+
+
+def taste_text(con, n=12):
+    """The candidate's latest choices, for the scorer: a hint about taste, never a fact about them."""
+    rows = con.execute("SELECT j.title, j.company, f.action, f.reason FROM feedback f JOIN jobs j ON j.id=f.job_id "
+                       "WHERE (f.action IN ('save','applied') AND j.status IN ('saved','applied')) "
+                       "OR (f.action='dismiss' AND f.reason IN (?,?,?,?) AND j.status='dismissed' AND f.reason=j.dismiss_reason) "
+                       "GROUP BY f.job_id ORDER BY MAX(f.id) DESC LIMIT ?", (*TASTE_REASONS, n)).fetchall()
+    one = lambda x: " ".join(re.sub(r"[<>]", " ", str(x or "")).split())[:120]   # employer text: one line, no tags
+    lines = [("Saved: " if r["action"] != "dismiss" else f"Not interested ({r['reason']}): ") + f"{one(r['title'])} at {one(r['company'])}"
+             for r in rows]
+    return "\n".join(lines)
+
+
+def treg_queries(cfg, lanes, summary, since):
+    """Few searches, so overlapping lanes are not billed twice: one main search per place group
+    built from the strong lanes, and a small extra one for mid-weight lanes.
+    Yields (label, tool, body, max_jobs)."""
+    t = cfg["treg"]
+    base = {"ingested_after": since} if since else {"days_ago": int(t["first_run_days"])}
+    if t.get("experience_levels"):
+        base["experience_levels"] = t["experience_levels"]
+    if t.get("exclude_job_board"):
+        base["exclude_job_board"] = t["exclude_job_board"]
+    if t.get("title_filter"):  # only these kinds of titles are returned (and billed)
+        base["job_titles"] = t["title_filter"]
+    places = []
+    if t.get("remote", True):
+        remote = {"location_types": ["Remote"]}
+        if t.get("remote_geo"):  # e.g. [{city = "Europe"}]: remote jobs listed in Europe only
+            remote["geo_locations"] = t["remote_geo"]
+        places.append(("remote", remote))
+    if t.get("onsite_places"):
+        places.append(("on-site", {"location_types": ["Hybrid", "In-Person"], "geo_locations": t["onsite_places"]}))
+    main = [l for l in lanes if l["weight"] >= t["main_lane_weight"]]
+    extra = [l for l in lanes if t["extra_lane_weight"] <= l["weight"] < t["main_lane_weight"]]
+    searches = []
+    if main:
+        searches.append(("main", main, int(t["per_query_limit"])))
+    if extra and int(t.get("extra_query_limit", 0)) > 0:
+        searches.append(("extra", extra, int(t["extra_query_limit"])))
+    for name, group, n in searches:
+        for place, filt in places:
+            body = {"vector": {"query": f"Kinds of work: {_lane_text(group)} Candidate: {summary}"},
+                    "lexical": {**base, **filt}, "limit": n}
+            yield f"{name}/{place}", "hirebase.jobs.match", body, n
+
+
+def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda *a, **k: None):
+    if fixture:
+        return sources.load_fixture(fixture), 0.0
+    found, treg_cost = [], 0.0
+    wl = cfg.get("watchlist", {})
+    for kind in ("greenhouse", "lever", "ashby"):
+        for slug in wl.get(kind, []):
+            try:
+                found += getattr(sources, kind)(slug)
+            except Exception as e:  # one bad board must not stop the run
+                errors.append(f"{kind}:{slug}: {e}")
+    t = cfg["treg"]
+    enabled = t["enabled"]
+    if enabled == "auto":  # on when this profile has a token
+        enabled = bool(os.environ.get("TREG_TOKEN"))
+    if enabled and not os.environ.get("TREG_TOKEN"):
+        errors.append("Treg is enabled but this profile's .env has no TREG_TOKEN")
+        enabled = False
+    if enabled and not list(treg_queries(cfg, lanes, summary, None)):
+        errors.append(f"Treg: no lane reaches weight {t['extra_lane_weight']}, so nothing was searched (raise a lane on the Lanes page)")
+        enabled = False  # and the 'since last run' marker stays where it was, so no days are skipped
+    if enabled:
+        state_path = profile.active().treg_state
+        state = json.loads(state_path.read_text()) if state_path.exists() else {}
+        started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+        ok = True
+        plan = list(treg_queries(cfg, lanes, summary, state.get("last_ok")))
+        for k, (label, tool, body, n) in enumerate(plan, 1):
+            step("search", f"Search {k} of {len(plan)}: {label}")
+            if treg_cost + n * t["cost_per_job"] > t["max_cost_per_run"]:
+                errors.append(f"treg {label}: skipped, run would pass the ${t['max_cost_per_run']} cap")
+                ok = False
+                continue
+            try:
+                data, cost = sources.treg_call(tool, body)
+                got = sources.hirebase_jobs(data)
+                treg_cost += cost or len(data.get("jobs") or []) * t["cost_per_job"]
+                found += got
+                log(f"treg {label}: {len(got)} jobs")
+            except Exception as e:
+                errors.append(f"treg {label}: {e}")
+                ok = False
+        if ok:  # next run asks only for jobs Hirebase saw after this one started
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(json.dumps({"last_ok": started}))
+    return found, treg_cost
+
+
+def _same_role(j):
+    return (" ".join((j.get("company") or "").lower().split()), " ".join((j.get("title") or "").lower().split()))
+
+
+def safe_url(u):
+    """Only web links are kept: a javascript: or file: link from a listing is dropped."""
+    u = str(u or "").strip()
+    return u if re.match(r"(?i)https?://", u) else ""
+
+
+RUN_STEPS = [("search", "Searching for new jobs"), ("rules", "Checking your rules"), ("score", "Scoring with Claude"),
+             ("tidy", "Tidying the radar")]
+
+
+def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lambda *a, **k: None):
+    """step(key, detail): progress for the page, one of RUN_STEPS."""
+    """fetch=False only scores jobs left unscored by an earlier run (no Treg spend)."""
+    load_env()
+    lanes = db.lanes(con)
+    fx = facts.gated(facts.load())    # held lines (to confirm, unsourced, [TODO]) do not count towards fit
+    t0 = time.time()
+    cur = con.execute("INSERT INTO runs(started) VALUES(?)", (t0,))
+    run_id = cur.lastrowid
+    con.commit()          # never hold the write lock while fetching: pages, buttons and packet builds write meanwhile
+    errors, dropped = [], {}
+    summary = facts.search_summary(fx)
+    step("search", "Treg and your watchlist" if fetch else "skipped: scoring what is left")
+    found, treg_cost = gather(cfg, lanes, errors, fixture, summary=summary, log=log, step=step) if fetch else ([], 0.0)
+    step("rules", f"{len(found)} jobs found")
+
+    fresh, batch_roles, dupes, per_company = [], set(), 0, {}
+    for j in found:
+        if not j.get("title"):
+            continue
+        jid = job_id(j)
+        if con.execute("SELECT 1 FROM jobs WHERE id=?", (jid,)).fetchone():
+            con.execute("UPDATE jobs SET last_seen=? WHERE id=?", (t0, jid))
+            con.execute("UPDATE jobs SET status=COALESCE(closed_from, CASE WHEN fit IS NULL THEN 'new' ELSE 'scored' END), "
+                        "closed_at=NULL, closed_from=NULL WHERE id=? AND status='closed' AND closed_at IS NOT NULL", (jid,))  # back on its board
+            continue
+        role = _same_role(j)  # one role posted for several cities or boards is one card
+        if role in batch_roles or con.execute(
+                "SELECT 1 FROM jobs WHERE lower(company)=? AND lower(title)=?", role).fetchone():
+            dupes += 1
+            continue
+        batch_roles.add(role)
+        reason = rule_check(cfg, j)
+        if not reason:
+            per_company[role[0]] = per_company.get(role[0], 0) + 1
+            if per_company[role[0]] > cfg["rules"].get("max_per_company", 99):
+                reason = "company flood"
+        con.execute(
+            "INSERT INTO jobs(id,source,company,title,location,remote,url,description,posted,salary,first_seen,last_seen,status,filter_reason,run_id)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (jid, j["source"], j["company"], j["title"], j["location"], int(bool(j.get("remote"))), safe_url(j.get("url")),
+             j.get("description"), j.get("posted"), j.get("salary"), t0, t0,
+             "filtered" if reason else "new", reason, run_id))
+        if reason:
+            dropped[reason] = dropped.get(reason, 0) + 1
+        else:
+            fresh.append({"id": jid, **j})
+    con.commit()
+    log(f"fetched {len(found)}, repeats of a known role {dupes}, new {len(fresh) + sum(dropped.values())}, passed rules {len(fresh)}")
+    # jobs an earlier run stored but could not score (e.g. a failed request) get scored now
+    known = {j["id"] for j in fresh}
+    for r in con.execute("SELECT * FROM jobs WHERE status='new' AND fit IS NULL AND filter_reason IS NULL").fetchall():
+        if r["id"] not in known:
+            fresh.append(dict(r))
+
+    weights = {l["id"]: l["weight"] for l in lanes}
+    n = cfg["models"]["jobs_per_score_call"]
+    llm_cost, kept, scored = 0.0, 0, 0
+    profile = facts.profile_text(fx)
+    taste = taste_text(con)
+    step("score", f"{len(fresh)} jobs to score" if fresh else "nothing new to score")
+    for i in range(0, len(fresh), n):
+        step("score", f"{min(i + n, len(fresh))} of {len(fresh)} jobs")
+        chunk = fresh[i:i + n]
+        try:
+            res, c = llm.score_jobs(cfg, con, profile, lanes, list(fx["variants"]), chunk, taste=taste)
+        except Exception as e:
+            errors.append(f"scoring chunk {i // n}: {e}")
+            continue
+        llm_cost += c
+        for j in chunk:
+            r = res.get(j["id"])
+            if not r:
+                continue
+            scored += 1
+            low = r["hard_misfit"] or r["fit"] < cfg["rules"]["fit_threshold"] or r["lane"] == "none"
+            reason = "hard requirement" if r["hard_misfit"] else ("no lane" if r["lane"] == "none" else ("low fit" if low else None))
+            if reason:
+                dropped[reason] = dropped.get(reason, 0) + 1
+            else:
+                kept += 1
+            con.execute(
+                "UPDATE jobs SET status=?, filter_reason=?, lane=?, fit=?, rank=?, why_exists=?, why_fit=?, gaps=?, variant=? WHERE id=?",
+                ("filtered" if reason else "scored", reason, r["lane"], r["fit"], rank_of(r["fit"], weights.get(r["lane"], 5)),
+                 r["why_exists"], r["why_fit"], json.dumps(r["gaps"]), r["variant"], j["id"]))
+        con.commit()
+
+    step("tidy", "closed postings and old cards")
+    if fetch and not fixture:
+        freshness(con, cfg, found, errors, log, live_check)
+    con.execute(
+        "UPDATE runs SET finished=?, fetched=?, new=?, after_rules=?, scored=?, kept=?, cost_llm=?, cost_treg=?, dropped=?, errors=? WHERE id=?",
+        (time.time(), len(found), len(fresh) + sum(v for k, v in dropped.items() if k in RULE_REASONS), len(fresh), scored, kept,
+         round(llm_cost, 5), round(treg_cost, 5), json.dumps(dropped), json.dumps(errors), run_id))
+    con.commit()
+    log(f"scored {scored}, kept {kept}, cost: Claude ${llm_cost:.4f}, Treg ${treg_cost:.4f}")
+    for e in errors:
+        log("error: " + e)
+    if not fixture:
+        notify(con, cfg, run_id, errors)
+    return run_id
+
+
+def close_job(con, jid, now=None):
+    """Closed, remembering what it was (saved, scored…) so it can come back as that."""
+    con.execute("UPDATE jobs SET closed_from=CASE WHEN status='closed' THEN closed_from ELSE status END, status='closed', closed_at=? "
+                "WHERE id=?", (now or time.time(), jid))
+
+
+def freshness(con, cfg, found, errors, log=print, live_check=True):
+    """Close watchlist jobs gone from their board; check saved roles for a closed posting now and then;
+    take open cards nobody saved off the radar after card_days. No model and no Treg cost."""
+    now, r = time.time(), cfg["rules"]
+    seen = {job_id(j) for j in found}
+    wl = cfg.get("watchlist", {})
+    failed = {x.split(": ", 1)[0] for x in errors}
+    boards = {f"{k}:{slug}" for k in ("greenhouse", "lever", "ashby") for slug in wl.get(k, [])} - failed
+    closed = 0
+    for row in con.execute("SELECT id, source FROM jobs WHERE status IN ('new','scored','saved')").fetchall():
+        if row["source"] in boards and row["id"] not in seen:
+            if con.execute("SELECT 1 FROM feedback WHERE job_id=? AND action='restore' LIMIT 1", (row["id"],)).fetchone():
+                continue                  # brought back by hand once: the person knows better than the board (a 404 still closes it)
+            close_job(con, row["id"], now)
+            closed += 1
+    con.commit()          # no web request inside a write transaction
+    state_path = profile.active().data / "liveness.json"
+    try:
+        last = json.loads(state_path.read_text()).get("last", 0)
+    except (OSError, ValueError):
+        last = 0
+    if live_check and now - last >= float(r.get("liveness_days", 7)) * 86400:   # the daily search only, not the page
+        from . import packet
+        for job in con.execute("SELECT * FROM jobs WHERE status='saved' AND url IS NOT NULL AND url != '' LIMIT 25").fetchall():
+            try:
+                live, note = packet.inspect_posting(job)[:2]
+            except Exception:
+                live, note = None, ""
+            if live is False and not note.startswith("page says"):   # only a 404/410 or the board's API, not words on a page
+                close_job(con, job["id"], now)
+                con.commit()
+                closed += 1
+        state_path.write_text(json.dumps({"last": now}))
+    old = con.execute("UPDATE jobs SET status='filtered', filter_reason='old card' WHERE status='scored' AND first_seen < ?",
+                      (now - float(r.get("card_days", 21)) * 86400,)).rowcount
+    con.commit()
+    if closed or old:
+        log(f"freshness: {closed} closed postings, {old} old cards off the radar")
+
+
+def notify(con, cfg, run_id, errors):
+    """A Mac notification for a failed search or a role at or above notify.min_fit (never in tests)."""
+    import subprocess
+    import sys
+    n = cfg.get("notify", {})
+    if sys.platform != "darwin" or not n.get("enabled", True) or llm.fake():
+        return
+    top = con.execute("SELECT title, company, fit FROM jobs WHERE run_id=? AND status='scored' AND fit>=? ORDER BY fit DESC",
+                      (run_id, float(n.get("min_fit", 9)))).fetchall()
+    if errors:
+        msg = f"The search had a problem: {errors[0][:120]}. See Report."
+    elif top:
+        msg = f"{len(top)} strong fit{'s' if len(top) != 1 else ''}: {top[0]['title']} at {top[0]['company']} ({top[0]['fit']:.0f}/10)"
+    else:
+        return
+    try:
+        subprocess.run(["osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "Job Radar"',
+                        "-e", "end run", msg], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+RULE_REASONS = {"excluded title word", "avoid-list company", "location", "too old"}
+
+# feedback -> lane weight nudges
+NUDGE = {"save": 0.25, "applied": 0.5, "dismiss:wrong kind of work": -0.5}
+DISMISS_REASONS = ["wrong kind of work", "don't like the project", "too senior", "too junior", "location or visa", "company", "pay", "already applied elsewhere"]
+
+
+FOLLOW_UP_DAYS = 10
+STAGES = ["applied", "interviewing", "offer", "rejected", "no reply", "withdrew"]
+
+
+def track(con, job_id_, stage=None, notes=None, follow_up_days=None):
+    """After applying: the stage, your notes, and when to follow up (0 days = no follow-up)."""
+    if not con.execute("SELECT 1 FROM jobs WHERE id=? AND status='applied'", (job_id_,)).fetchone():
+        raise KeyError(job_id_)
+    if stage is not None:
+        if stage not in STAGES:
+            raise ValueError(f"unknown stage {stage!r}")
+        con.execute("UPDATE jobs SET stage=? WHERE id=?", (stage, job_id_))
+        if stage in ("offer", "rejected", "no reply", "withdrew"):
+            con.execute("UPDATE jobs SET follow_up_at=NULL WHERE id=?", (job_id_,))
+    if notes is not None:
+        con.execute("UPDATE jobs SET notes=? WHERE id=?", (str(notes)[:5000], job_id_))
+    if follow_up_days is not None:
+        d = max(0.0, min(365.0, float(follow_up_days)))
+        con.execute("UPDATE jobs SET follow_up_at=? WHERE id=?", (time.time() + d * 86400 if d > 0 else None, job_id_))
+    con.commit()
+
+
+def feedback(con, job_id_, action, reason=""):
+    row = con.execute("SELECT lane FROM jobs WHERE id=?", (job_id_,)).fetchone()
+    if not row:
+        raise KeyError(job_id_)
+    key = f"{action}:{reason}" if action == "dismiss" else action
+    delta = NUDGE.get(key, 0.0)
+    if action == "restore":          # a dismissed card, or one the rules or the scorer dropped, back on the radar
+        j = con.execute("SELECT status, fit, dismiss_reason, closed_from, prev_status FROM jobs WHERE id=?", (job_id_,)).fetchone()
+        if j["status"] not in ("dismissed", "filtered", "closed"):
+            return 0.0                   # already back (a second click from an old tab): nothing to undo
+        undo = con.execute("SELECT delta FROM feedback WHERE job_id=? AND action='dismiss' ORDER BY id DESC LIMIT 1", (job_id_,)).fetchone()
+        delta = -(undo["delta"] or 0.0) if undo and j["status"] == "dismissed" else 0.0
+        was = j["closed_from"]
+        if j["status"] == "closed" and was is None:  # closed before closed_from was kept: was it saved?
+            was = "saved" if con.execute("SELECT 1 FROM feedback WHERE job_id=? AND action IN ('save','applied')",
+                                         (job_id_,)).fetchone() else None
+        back = (was if j["status"] == "closed" and was in ("saved", "applied") else
+                "saved" if j["status"] == "dismissed" and j["prev_status"] == "saved" else ("scored" if j["fit"] is not None else "new"))
+        con.execute("UPDATE packets SET status='draft' WHERE job_id=? AND status='closed' AND cover_letter IS NOT NULL", (job_id_,))
+        con.execute("DELETE FROM packets WHERE job_id=? AND status='closed'", (job_id_,))   # so 'Build packet' shows again
+        con.execute("UPDATE jobs SET status=?, dismiss_reason=NULL, filter_reason=NULL, closed_at=NULL, closed_from=NULL, "
+                    "first_seen=? WHERE id=?", (back, time.time(), job_id_))   # a fresh 21 days before it counts as an old card
+    elif action == "unapply":        # pressed by mistake: back to saved, the applied nudge taken back
+        undo = con.execute("SELECT delta FROM feedback WHERE job_id=? AND action='applied' ORDER BY id DESC LIMIT 1", (job_id_,)).fetchone()
+        cur = con.execute("UPDATE jobs SET status='saved' WHERE id=? AND status='applied'", (job_id_,))   # dates and stage kept for an Undo
+        delta = -(undo["delta"] or 0.0) if undo and cur.rowcount == 1 else 0.0
+    elif action == "applied":
+        now = time.time()
+        last = con.execute("SELECT action, at FROM feedback WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id_,)).fetchone()
+        if not (last and last["action"] == "unapply" and now - last["at"] < 7 * 86400):   # an Undo keeps the old dates; a new apply starts fresh
+            con.execute("UPDATE jobs SET applied_at=NULL, follow_up_at=NULL, stage=NULL WHERE id=?", (job_id_,))
+        con.execute("UPDATE jobs SET status='applied', applied_at=COALESCE(applied_at, ?), follow_up_at=COALESCE(follow_up_at, ?), "
+                    "stage=COALESCE(stage, 'applied') WHERE id=?", (now, now + FOLLOW_UP_DAYS * 86400, job_id_))
+    else:
+        j = con.execute("SELECT status, fit FROM jobs WHERE id=?", (job_id_,)).fetchone()
+        if action == "unsave":
+            if j["status"] != "saved":
+                return 0.0
+            undo = con.execute("SELECT action, delta FROM feedback WHERE job_id=? AND action IN ('save','unsave') ORDER BY id DESC LIMIT 1",
+                               (job_id_,)).fetchone()
+            delta = -(undo["delta"] or 0.0) if undo and undo["action"] == "save" else 0.0   # never take one save back twice
+            status = "scored" if j["fit"] is not None else "new"
+        else:
+            status = {"save": "saved", "dismiss": "dismissed"}[action]
+        prev = j["status"] if action == "dismiss" and j["status"] in ("saved", "scored", "new") else None
+        con.execute("UPDATE jobs SET status=?, dismiss_reason=?, prev_status=COALESCE(?, prev_status) WHERE id=?",
+                    (status, reason or None, prev, job_id_))
+    if delta and row["lane"]:
+        before = con.execute("SELECT weight FROM lanes WHERE id=?", (row["lane"],)).fetchone()
+        con.execute("UPDATE lanes SET weight=MIN(10, MAX(0, weight+?)) WHERE id=?", (delta, row["lane"]))
+        after = con.execute("SELECT weight FROM lanes WHERE id=?", (row["lane"],)).fetchone()
+        if before and after:
+            delta = after["weight"] - before["weight"]      # store the real change, so an undo returns to the same weight
+        w = con.execute("SELECT weight, active FROM lanes WHERE id=?", (row["lane"],)).fetchone()
+        if w:  # re-rank open cards in that lane (an inactive lane's cards stay at half rank)
+            for r in con.execute("SELECT id, fit FROM jobs WHERE lane=? AND fit IS NOT NULL", (row["lane"],)).fetchall():
+                con.execute("UPDATE jobs SET rank=? WHERE id=?", (rank_of(r["fit"], w["weight"]) * (1 if w["active"] else 0.5), r["id"]))
+    con.execute("INSERT INTO feedback(job_id,action,reason,lane,delta,at) VALUES(?,?,?,?,?,?)",
+                (job_id_, action, reason, row["lane"], delta, time.time()))
+    con.commit()
+    return delta
+
+
+def safe_run(con, cfg, **kw):
+    t0 = time.time()
+    try:
+        return run(con, cfg, **kw)
+    except BaseException as ex:        # also Ctrl-C: the run is closed, then the interrupt goes on
+        traceback.print_exc()
+        try:      # close the run, so the page says it stopped instead of "still running"
+            con.rollback()
+            con.execute("UPDATE runs SET finished=?, errors=? WHERE finished IS NULL AND started>=?",
+                        (time.time(), json.dumps([f"the search stopped: {type(ex).__name__}: {ex}"]), t0 - 1))
+            con.commit()
+        except Exception:
+            pass
+        if not isinstance(ex, Exception):
+            raise
+        return None

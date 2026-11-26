@@ -1,0 +1,20 @@
+# Example settings. Shared defaults are in radar/defaults.toml; anything here overrides them.
+
+[rules]
+allow_locations = ["remote", "europe", "emea", "eu", "portugal", "lisbon", "lisboa"]
+remote_blocked_if_only = ["United Kingdom", "UK", "United States", "USA", "Canada", "India"]
+
+[treg]
+title_filter = ["designer", "UX", "design lead", "-engineer", "-graphic", "-interior", "-fashion"]
+remote_geo = [{ city = "Europe" }]
+onsite_places = [{ city = "Lisbon", country = "Portugal" }]
+
+[server]
+port = 8790
+
+[[lanes]]
+id = "product-design"
+name = "Product design for complex tools"
+description = "Designing features, flows and design systems for B2B or data-heavy products."
+phrases = ["senior product designer", "product designer b2b"]
+weight = 8

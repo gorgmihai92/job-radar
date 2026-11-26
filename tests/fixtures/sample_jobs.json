@@ -1,0 +1,79 @@
+[
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": true,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Northwind Pay",
+  "title": "Senior Product Designer",
+  "location": "Remote, Europe",
+  "description": "Own the design system and cross-product flows for our fintech app. Senior product designer, lead product designer experience welcome."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": false,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Futures Bureau",
+  "title": "Foresight Research Strategist",
+  "location": "Bucharest, Romania",
+  "description": "Trend research, scenarios and strategy analyst work for public clients."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": true,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Big Co",
+  "title": "Marketing Intern",
+  "location": "Remote",
+  "description": "Internship in growth marketing."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": false,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Global Org",
+  "title": "International Partnerships Manager",
+  "location": "Brussels, EU",
+  "description": "Business development and partnerships for programs."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": false,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Seoul Labs",
+  "title": "Community Lead",
+  "location": "Seoul, South Korea",
+  "description": "Community lead for developer relations."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": true,
+  "url": null,
+  "posted": "2026-09-27T06:08:03.574458+00:00",
+  "company": "Old Corp",
+  "title": "AI Solutions Designer",
+  "location": "Remote",
+  "description": "Applied AI."
+ },
+ {
+  "source": "fixture",
+  "salary": null,
+  "remote": true,
+  "url": null,
+  "posted": "2026-11-24T06:08:03.574458+00:00",
+  "company": "Bank Ltd",
+  "title": "Senior Accountant",
+  "location": "Remote, EMEA",
+  "description": "IFRS accounting, CPA required."
+ }
+]
