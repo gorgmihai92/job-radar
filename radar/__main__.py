@@ -156,6 +156,8 @@ def schedule(p, argv):
         print(f"{mm} {hh} * * {'1-5' if weekdays else '*'} cd {profile.REPO} && RADAR_HOME={profile.home()} {py} -m radar "
               f"--profile {p.name} run >> {p.log_path} 2>&1")
         return 0
+    if profile.shielded():
+        raise SystemExit(profile.shielded_message(profile.shielded()))
     # the label carries a short hash of the profiles folder, so two copies of the app never replace each other's job
     label = f"local.job-radar.{p.name}.{hashlib.sha1(str(profile.home()).encode()).hexdigest()[:6]}"
     plist = Path.home() / f"Library/LaunchAgents/{label}.plist"
@@ -318,6 +320,8 @@ def service(p, cfg, state):
         raise SystemExit("radar service uses macOS launchd; on Linux run `radar serve` under systemd or tmux instead.")
     label = _label(p, "serve")
     plist = Path.home() / f"Library/LaunchAgents/{label}.plist"
+    if state == "on" and profile.shielded():
+        raise SystemExit(profile.shielded_message(profile.shielded()))
     if state == "off":   # file first, job last: the job may be this very process
         from .settings import stop_agent
         print("The page is stopped and will not start at login.")

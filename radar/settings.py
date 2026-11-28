@@ -396,7 +396,10 @@ def save_search(p, body):
         return 400, {"errors": errors}
     edit(p.config_path, changes)
     warnings, restarting, stop_background = [], False, False
-    if can_schedule():
+    where = profile.shielded() if can_schedule() else ""
+    if where and (body.get("daily") or body.get("background")):
+        warnings.append(profile.shielded_message(where))
+    if can_schedule() and not where:
         state = search_state(p)
         daily, serve = _plists(p)
         weekdays = bool(body.get("weekdays"))
@@ -640,6 +643,8 @@ def search_section(p, cfg):
     on = t.get("enabled", "auto") not in (False, "false", "off")
     if setup.PREVIEW:
         sched = "<p class=m>Preview: here they choose a daily search time and whether the page keeps running in the background.</p>"
+    elif sys.platform == "darwin" and profile.shielded():
+        sched = f"<div class='card gap'><b>The daily search cannot run from this folder</b><p>{e(profile.shielded_message(profile.shielded()))}</p></div>"
     elif sys.platform == "darwin":
         st = search_state(p)
         sched = (f"<p><label><input type=checkbox id=s_daily {'checked' if st['daily'] else ''}> Search for new jobs at "

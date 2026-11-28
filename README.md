@@ -21,7 +21,9 @@ which opens only with that profile's key. Profiles are never committed to git.
 
 ## Set up (no terminal needed)
 
-1. Get the Job Radar folder (download or `git clone`) and put it somewhere you keep things, e.g. Documents.
+1. Get the Job Radar folder (download or `git clone`) and put it in a folder of your own **outside** Documents,
+   Desktop, Downloads and iCloud Drive, for example `~/Developer/job-radar`. macOS does not let background jobs open
+   those folders, so the daily search could not run from there.
 2. Double-click **`setup.command`** in the folder. The first time it installs itself (about a minute) and opens
    Job Radar in your browser. If macOS says it cannot verify the file: press Done, open System Settings &rarr;
    Privacy &amp; Security, scroll down to Security, press **Open Anyway** next to setup.command, then double-click it

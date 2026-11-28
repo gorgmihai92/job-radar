@@ -21,6 +21,14 @@ if ! .venv/bin/python -P -c 'import os, sys, anthropic, truststore, radar; sys.e
   rm -rf .venv
   "$PY" -m venv .venv && .venv/bin/pip install -q -e . || { echo "Install failed (see above)."; read -r -p "Press Enter to close." _; exit 1; }
 fi
+case "$PWD/" in
+  "$HOME/Documents/"*|"$HOME/Desktop/"*|"$HOME/Downloads/"*|"$HOME/Library/Mobile Documents/"*|"$HOME/Library/CloudStorage/"*)
+    echo ""
+    echo "Note: this folder is inside Documents, Desktop, Downloads or iCloud. macOS does not let background jobs open those,"
+    echo "so the daily search and the background page cannot run from here. Move the Job Radar folder (for example to a"
+    echo "'Developer' folder in your home folder) and double-click setup.command again. The page still opens from this window."
+    echo "" ;;
+esac
 if [ ! -d "/Applications/Google Chrome.app" ]; then
   echo "Note: résumés and letters are made as PDFs with Google Chrome; without it you get pages to print to PDF yourself."
 fi

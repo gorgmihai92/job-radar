@@ -10,6 +10,7 @@ profiles/<name>/
 RADAR_HOME moves the profiles folder; RADAR_PROFILE or --profile picks one.
 """
 import os
+import sys
 import re
 import tomllib
 from pathlib import Path
@@ -155,3 +156,28 @@ def active():
     if _active is None:
         raise RuntimeError("no active profile")
     return _active
+
+
+SHIELDED = ("Documents", "Desktop", "Downloads", "Library/Mobile Documents", "Library/CloudStorage")
+
+
+def shielded():
+    """macOS keeps background jobs (the daily search, the background page) out of these folders unless the person
+    grants access. -> the shielded folder this app or its profiles sit in, or ''."""
+    if sys.platform != "darwin":
+        return ""
+    for path in (REPO, home()):
+        for name in SHIELDED:
+            base = Path.home() / name
+            try:
+                path.resolve().relative_to(base.resolve())
+                return str(base)
+            except (ValueError, OSError):
+                continue
+    return ""
+
+
+def shielded_message(where):
+    return (f"macOS does not let background jobs open {where}, where Job Radar is, so the daily search and the background "
+            "page cannot start from there. Move the Job Radar folder out of it (for example to ~/Developer/job-radar), "
+            "then double-click setup.command.")

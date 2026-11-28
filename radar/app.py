@@ -268,6 +268,33 @@ def banner():
         con.close()
 
 
+def missed_daily(con, now):
+    """The daily search was due (over 90 minutes ago) and no search started since: say so on every tab."""
+    import sys
+    if sys.platform != "darwin" or setup.PREVIEW:
+        return ""
+    st = settings.search_state(profile.active())
+    if not st["daily"]:
+        return ""
+    hh, mm = (int(x) for x in st["time"].split(":"))
+    t = dt.datetime.fromtimestamp(now)
+    due = t.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if due > t:
+        due -= dt.timedelta(days=1)
+    while st["weekdays"] and due.weekday() > 4:
+        due -= dt.timedelta(days=1)
+    if (t - due).total_seconds() < 90 * 60:
+        return ""
+    ran = con.execute("SELECT 1 FROM runs WHERE started >= ?", (due.timestamp() - 300,)).fetchone()
+    if ran:
+        return ""
+    where = profile.shielded()
+    why = (profile.shielded_message(where) if where else
+           "The computer may have been off at that time (if it was asleep, macOS runs it when it wakes).")
+    return (f"The daily search due {due:%a %d %b %H:%M} did not run. {e(why)} Press “Run search now”, "
+            "or change the time in <a href='/settings#search'>Settings</a>.")
+
+
 def _banner(con):
     now, items = time.time(), []
     try:
@@ -281,6 +308,8 @@ def _banner(con):
                          f"{e(errs[0][:160])}. <a href='/report'>Report</a>")
         elif not last:
             items.append("No search has run yet: press “Run search now”.")
+        elif missed_daily(con, now):
+            items.append(missed_daily(con, now))
         elif last["finished"] < now - 2 * 86400:
             items.append(f"No search has finished since {dt.datetime.fromtimestamp(last['finished']):%d %b}. "
                          "Press “Run search now”, or check the daily search in <a href='/settings#search'>Settings</a>.")

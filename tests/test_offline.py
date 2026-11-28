@@ -879,6 +879,20 @@ def test_update_keeps_person_lines():
     print("update person-lines check passed")
 
 
+def test_shielded_folder():
+    """A Job Radar folder inside Documents (or Desktop, Downloads, iCloud) is named, so the daily search is not set up
+    where macOS would block it; elsewhere nothing is said."""
+    keep = profile.REPO
+    try:
+        profile.REPO = Path.home() / "Documents" / "Code" / "job-radar"
+        assert profile.shielded().endswith("Documents") if sys.platform == "darwin" else profile.shielded() == ""
+        profile.REPO = Path(tempfile.mkdtemp())
+        assert profile.shielded() == "" or "Documents" not in profile.shielded()
+    finally:
+        profile.REPO = keep
+    print("shielded folder check passed")
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:
