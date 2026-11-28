@@ -31,3 +31,9 @@ name = "Partnerships"
 description = "Business development."
 phrases = ["partnerships manager"]
 weight = 2
+
+[sources]                        # tests never touch the network
+himalayas = false
+jobicy = false
+remoteok = false
+jobtech_se = false

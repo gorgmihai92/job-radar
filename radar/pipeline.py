@@ -47,12 +47,78 @@ def company_key(name):
     return " ".join(words)
 
 
+REGION_WORDS = ("europe", "emea", "worldwide", "anywhere", "global", "eu")
+JUNIOR_WORDS = {"junior", "jr", "graduate", "trainee", "apprentice", "entry level", "entry-level", "associate"}
+JUNIOR_LEVELS = {"junior / associate", "entry-level", "entry level", "junior", "associate"}
+
+
+# A posting that requires a language the person does not speak, or is written in one, is dropped before scoring (free).
+# Names are matched in English and in the language itself; stop words tell which language an ad is written in.
+LANGS = {
+    "swedish": (("swedish", "svenska"), {"och", "att", "för", "med", "som", "är", "på", "till", "har", "vi", "du", "erfarenhet", "arbeta", "inom"}),
+    "norwegian": (("norwegian", "norsk"), {"og", "å", "for", "med", "som", "er", "på", "til", "har", "vi", "du", "erfaring", "jobbe", "innen", "ikke"}),
+    "danish": (("danish", "dansk"), {"og", "at", "for", "med", "som", "er", "på", "til", "har", "vi", "du", "erfaring", "arbejde", "ikke"}),
+    "finnish": (("finnish", "suomi", "suomen"), {"ja", "on", "että", "kanssa", "meillä", "sinulla", "kokemusta", "työ"}),
+    "german": (("german", "deutsch", "deutschkenntnisse"), {"und", "der", "die", "das", "mit", "für", "wir", "sie", "du", "ist", "erfahrung", "bei"}),
+    "french": (("french", "français", "francais"), {"et", "le", "la", "les", "des", "pour", "avec", "nous", "vous", "est", "une", "expérience"}),
+    "dutch": (("dutch", "nederlands"), {"en", "de", "het", "van", "met", "voor", "wij", "je", "jij", "is", "ervaring", "bij"}),
+    "spanish": (("spanish", "español", "castellano", "castilian"), {"y", "el", "la", "los", "las", "para", "con", "nosotros", "experiencia", "es", "una"}),
+    "italian": (("italian", "italiano"), {"e", "il", "la", "per", "con", "che", "sono", "esperienza", "una", "nostro"}),
+    "polish": (("polish", "polski", "polskiego"), {"i", "w", "z", "na", "do", "się", "jest", "oraz", "doświadczenie"}),
+}
+NEED = r"(?:fluen\w*|native|proficien\w*|business[- ]level|professional[- ]level|excellent|strong|good command of|full professional|mother tongue|c1|c2|b2)"
+MUST = r"(?:required|requirement|essential|a must|mandatory|necessary|needed|krävs|kreves|påkrævet|erforderlich|vorausgesetzt|obligatoire|exigé|indispensable|imprescindible)"
+
+
+def language_gate(j, speaks):
+    """-> the name of a language the posting needs and the person does not list, or ''. speaks: their languages, lower case."""
+    text = f"{j.get('title') or ''}\n{j.get('description') or ''}"
+    low = text.lower()
+    words = re.findall(r"[a-zåäöæøéèêüßñçàìòùąćęłńóśźż]+", low)
+    for lang, (names, stops) in LANGS.items():
+        if lang in speaks or any(n in speaks for n in names):
+            continue
+        alt = "|".join(re.escape(n) for n in names)
+        if re.search(rf"\b(?:english\s+(?:and/or|or)\s+(?:{alt})|(?:{alt})\s+(?:and/or|or)\s+english)\b", low):
+            continue                                   # either language will do
+        if re.search(rf"{NEED}\W+(?:\w+\W+){{0,4}}?(?:{alt})\b", low) or re.search(rf"\b(?:{alt})\b\W+(?:\w+\W+){{0,4}}?{MUST}", low) \
+                or re.search(rf"\b(?:flytande|god|goda|mycket goda)\s+(?:kunskaper\s+i\s+)?(?:{alt})\b", low):
+            return lang.capitalize()
+        if len(words) >= 40 and sum(w in stops for w in words) / len(words) >= 0.12:
+            return lang.capitalize()                   # the ad itself is written in that language
+    return ""
+
+
+def is_junior(j):
+    """A junior or entry role, from the board's level (stored or fresh) or a junior word in the title."""
+    level = str(j.get("level") or (j.get("ext") or {}).get("level") or "").lower()
+    if any(w in level for w in ("junior", "entry", "associate")):
+        return True
+    title = str(j.get("title") or "").lower()
+    return any(_word(w, title) for w in JUNIOR_WORDS - {"associate"})
+
+
+def title_ok(cfg, title):
+    """The Treg title filter, applied here to sources that cannot filter titles themselves (free boards, watchlist):
+    an entry matches when all its words are in the title; "-word" keeps a title out. No filter: every title passes."""
+    terms = (cfg.get("treg") or {}).get("title_filter") or []
+    t = str(title or "").lower()
+    plus = [x.strip().lower() for x in terms if x.strip() and not x.strip().startswith("-")]
+    minus = [x.strip()[1:].lower() for x in terms if x.strip().startswith("-") and len(x.strip()) > 1]
+    if any(all(_word(w, t) for w in m.split()) for m in minus):
+        return False
+    return not plus or any(all(_word(w, t) for w in p.split()) for p in plus)
+
+
 def rule_check(cfg, j, now=None):
     """Return a reason string if the job breaks a hard rule, else None."""
     r = cfg["rules"]
     title = (j["title"] or "").lower()
     loc = (j["location"] or "").lower()
-    if any(_word(w, title) for w in r["exclude_title_words"]):
+    hit = [w for w in r["exclude_title_words"] if _word(w, title)]
+    if hit and r.get("junior_ok_for") and any(_word(w, title) for w in r["junior_ok_for"]):
+        hit = [w for w in hit if w.lower() not in JUNIOR_WORDS]       # "Junior UX Researcher" passes; "Junior Designer" does not
+    if hit:
         return "excluded title word"
     if company_key(j["company"]) in {company_key(c) for c in r["avoid_companies"]} - {""}:
         return "avoid-list company"
@@ -76,6 +142,16 @@ def rule_check(cfg, j, now=None):
             others = [a for a in r["allow_locations"] if a != "remote" and _word(a, loc)]
             if named and not others:
                 return "location"
+    ext = j.get("ext") or {}
+    allow = {a.lower() for a in r["allow_locations"]}
+    if j.get("remote") and ext.get("must_live_in") and ext.get("countries"):
+        cs = [str(c).lower() for c in ext["countries"]]          # the countries the person must live in
+        if not any(c in allow or any(_word(a, c) for a in allow if a != "remote") for c in cs):
+            return "location"
+    if j.get("remote") and ext.get("place_is_residence") and str(ext.get("place") or "").strip():
+        place = str(ext["place"]).lower()
+        if not (any(_word(w, place) for w in REGION_WORDS) or any(_word(a, place) for a in allow if a != "remote")):
+            return "location"
     if not ((r["remote_ok"] and j.get("remote")) or any(_word(a, loc) for a in r["allow_locations"])):
         return "location"
     if j.get("posted") and r.get("max_age_days"):
@@ -87,6 +163,8 @@ def rule_check(cfg, j, now=None):
                 return "too old"
         except ValueError:
             pass
+    if not str(j.get("source") or "").startswith("treg:") and not title_ok(cfg, j["title"]):
+        return "title filter"          # free sources send every kind of job: only your titles are scored
     return None
 
 
@@ -178,6 +256,42 @@ def treg_queries(cfg, lanes, summary, since):
             yield f"{name}/{place}", "hirebase.jobs.match", body, n
 
 
+def board_queries(cfg):
+    """What to search the free boards for: the profile's own list, else its title filter's words (at most 8)."""
+    q = [x for x in (cfg.get("sources") or {}).get("queries") or [] if str(x).strip()]
+    if not q:
+        q = [x for x in (cfg.get("treg") or {}).get("title_filter") or [] if str(x).strip() and not str(x).startswith("-")]
+    return list(dict.fromkeys(str(x).strip() for x in q))[:8]
+
+
+def free_boards(cfg, errors, log=print, step=lambda *a, **k: None):
+    """The free sources this profile turned on. A board that fails is reported and skipped."""
+    s = cfg.get("sources") or {}
+    q = board_queries(cfg)
+    calls = [("Himalayas", s.get("himalayas") and q, lambda: sources.himalayas(q, pages=2)),
+             ("Jobicy", s.get("jobicy") and q, lambda: sources.jobicy(geo=s.get("jobicy_geo") or "europe", industry=s.get("jobicy_industry") or "")),
+             ("Remote OK", s.get("remoteok") and q, lambda: sources.remoteok(s.get("remoteok_tag") or "")),
+             ("Sweden (Platsbanken)", s.get("jobtech_se") and q, lambda: sources.jobtech_se(q))]
+    out, failed, tried = [], [], 0
+    if not q and any(s.get(k) for k in ("himalayas", "jobicy", "remoteok", "jobtech_se")):
+        log("free boards skipped: set a title filter (Settings, Search) so they know what to look for")
+    for name, on, call in calls:
+        if not on:
+            continue
+        tried += 1
+        step("search", f"Free board: {name}")
+        try:
+            got = call()
+            out += got
+            log(f"{name}: {len(got)} jobs")
+        except Exception as e:  # one board down must not stop the run
+            failed.append(f"{name}: {e}")
+            log(f"free board {name} did not answer: {e}")
+    if tried and len(failed) == tried:
+        errors.extend(failed)           # only when every free board failed is it a problem of the search
+    return out
+
+
 def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda *a, **k: None):
     if fixture:
         return sources.load_fixture(fixture), 0.0
@@ -199,9 +313,28 @@ def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda 
     if enabled and not list(treg_queries(cfg, lanes, summary, None)):
         errors.append(f"Treg: no lane reaches weight {t['extra_lane_weight']}, so nothing was searched (raise a lane on the Lanes page)")
         enabled = False  # and the 'since last run' marker stays where it was, so no days are skipped
-    if enabled:
-        state_path = profile.active().treg_state
+    state_path = profile.active().treg_state
+    try:
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
+        state = state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        state = {}
+    try:
+        every = max(1, int(float(t.get("every_days", 1) or 1)))
+    except (TypeError, ValueError):
+        every = 1
+    if enabled and every > 1 and state.get("last_ok"):
+        try:
+            last = dt.datetime.fromisoformat(str(state["last_ok"]))
+            last = last if last.tzinfo else last.replace(tzinfo=dt.timezone.utc)
+            days = (dt.datetime.now().astimezone().date() - last.astimezone().date()).days      # calendar days, not hours
+            if days < every:
+                log(f"treg: the paid search runs every {every} days; next one on "
+                    f"{(last.astimezone().date() + dt.timedelta(days=every)):%a %d %b}")
+                enabled = False
+        except (TypeError, ValueError):
+            pass
+    if enabled:
         started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
         ok = True
         plan = list(treg_queries(cfg, lanes, summary, state.get("last_ok")))
@@ -223,11 +356,12 @@ def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda 
         if ok:  # next run asks only for jobs Hirebase saw after this one started
             state_path.parent.mkdir(parents=True, exist_ok=True)
             state_path.write_text(json.dumps({"last_ok": started}))
+    found += free_boards(cfg, errors, log, step)   # last: the employer's own or the paid copy of a role wins
     return found, treg_cost
 
 
 def _same_role(j):
-    return (" ".join((j.get("company") or "").lower().split()), " ".join((j.get("title") or "").lower().split()))
+    return (company_key(j.get("company")), " ".join(str(j.get("title") or "").lower().split()))
 
 
 def safe_url(u):
@@ -257,6 +391,9 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
     step("rules", f"{len(found)} jobs found")
 
     fresh, batch_roles, dupes, per_company = [], set(), 0, {}
+    speaks = " ".join(f["text"] for f in fx["fact"] if f.get("kind") == "language").lower() + " english"
+    blocking = "status != 'filtered' OR filter_reason NOT IN ('location','too old','title filter','excluded title word','company flood','language')"
+    known_roles = {_same_role({"company": r[0], "title": r[1]}) for r in con.execute(f"SELECT company, title FROM jobs WHERE {blocking}")}
     for j in found:
         if not j.get("title"):
             continue
@@ -267,22 +404,24 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
                         "closed_at=NULL, closed_from=NULL WHERE id=? AND status='closed' AND closed_at IS NOT NULL", (jid,))  # back on its board
             continue
         role = _same_role(j)  # one role posted for several cities or boards is one card
-        if role in batch_roles or con.execute(
-                "SELECT 1 FROM jobs WHERE lower(company)=? AND lower(title)=?", role).fetchone():
+        if role in batch_roles or role in known_roles:
             dupes += 1
             continue
-        batch_roles.add(role)
         reason = rule_check(cfg, j)
+        if not reason and (need := language_gate(j, speaks)):
+            reason = "language"     # the posting needs a language the person does not list (free check, before scoring)
+        if not reason:              # a copy a rule drops (e.g. "US only" on one board) never hides a good copy elsewhere
+            batch_roles.add(role)
         if not reason:
             per_company[role[0]] = per_company.get(role[0], 0) + 1
             if per_company[role[0]] > cfg["rules"].get("max_per_company", 99):
                 reason = "company flood"
         con.execute(
-            "INSERT INTO jobs(id,source,company,title,location,remote,url,description,posted,salary,first_seen,last_seen,status,filter_reason,run_id)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO jobs(id,source,company,title,location,remote,url,description,posted,salary,first_seen,last_seen,status,filter_reason,run_id,level)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (jid, j["source"], j["company"], j["title"], j["location"], int(bool(j.get("remote"))), safe_url(j.get("url")),
              j.get("description"), j.get("posted"), j.get("salary"), t0, t0,
-             "filtered" if reason else "new", reason, run_id))
+             "filtered" if reason else "new", reason, run_id, str((j.get("ext") or {}).get("level") or "") or None))
         if reason:
             dropped[reason] = dropped.get(reason, 0) + 1
         else:
@@ -315,8 +454,13 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
             if not r:
                 continue
             scored += 1
+            if r["hard_misfit"] and r["gaps"] and all(str(g).strip().lower().startswith("to confirm") for g in r["gaps"]):
+                r["hard_misfit"] = False    # a hard misfit names a must-have they fail; "to confirm" items never are one
             low = r["hard_misfit"] or r["fit"] < cfg["rules"]["fit_threshold"] or r["lane"] == "none"
             reason = "hard requirement" if r["hard_misfit"] else ("no lane" if r["lane"] == "none" else ("low fit" if low else None))
+            jl = cfg["rules"].get("junior_lanes") or []
+            if not reason and jl and is_junior(j) and r["lane"] not in jl:
+                reason = "too junior"       # junior roles only where the person said they are welcome
             if reason:
                 dropped[reason] = dropped.get(reason, 0) + 1
             else:
@@ -411,7 +555,7 @@ def notify(con, cfg, run_id, errors):
         pass
 
 
-RULE_REASONS = {"excluded title word", "avoid-list company", "location", "too old"}
+RULE_REASONS = {"excluded title word", "avoid-list company", "location", "too old", "title filter", "language"}
 
 # feedback -> lane weight nudges
 NUDGE = {"save": 0.25, "applied": 0.5, "dismiss:wrong kind of work": -0.5}

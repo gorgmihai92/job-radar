@@ -25,6 +25,8 @@ remote_blocked_if_only = []      # remote jobs whose listed countries are ALL in
 exclude_title_words = ["intern", "internship", "working student", "werkstudent", "praktikant", "praktikum",
   "junior", "jr", "apprentice", "trainee", "graduate", "entry level", "entry-level"]
 avoid_companies = []
+junior_ok_for = []               # e.g. ["research", "researcher"]: junior titles with one of these words are kept
+junior_lanes = []                # lane ids where junior roles are welcome; a junior role scored into another lane is dropped
 max_per_company = 3              # per run; floods of one company's or agency's postings beyond this are not scored
 max_age_days = 30
 fit_threshold = 6                # 0-10; below this a scored job is dropped from the radar
@@ -44,6 +46,7 @@ extra_query_limit = 5            # extra search, per place group (0 turns it off
 main_lane_weight = 7
 extra_lane_weight = 5
 max_cost_per_run = 0.10          # USD; queries that would pass it are skipped and reported
+every_days = 1                   # the paid search runs every N days (2 halves its cost; the free sources run daily)
 cost_per_job = 0.0015
 first_run_days = 14              # used only when there is no previous run
 title_filter = []                # only these kinds of titles are returned; "-word" excludes
@@ -61,3 +64,14 @@ ashby = []
 [server]
 port = 8787
 require_key = true               # the page opens only via the link `radar serve` prints; false on a computer only you use
+
+[sources]                        # free job boards, searched every run at no cost; only new titles that pass your rules are scored
+himalayas = true                 # remote jobs (himalayas.app)
+jobicy = true                    # remote jobs open to Europe (jobicy.com)
+jobicy_geo = "europe"            # where the person lives: europe, emea, uk, usa, romania, ...
+jobicy_industry = ""             # e.g. "design-multimedia"; empty: every industry (your title filter does the sorting)
+remoteok = true                  # remote jobs (remoteok.com)
+remoteok_tag = ""                # e.g. "design"
+jobtech_se = false               # Sweden's public job service (Platsbanken); turn on if you would work in Sweden
+queries = []                     # searches for the boards that take a query (Himalayas, Sweden); empty: your title filter's words
+

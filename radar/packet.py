@@ -80,6 +80,9 @@ def inspect_posting(job):
         return None, f"could not open: {e}", [], text
     if CLOSED.search(strip_html(page)[:20000]):
         return False, "page says the posting is closed", [], text
+    if src.split(":")[0] in ("himalayas", "jobicy", "remoteok", "jobtech"):   # a board's listing page, not the employer's form
+        from .sources import source_name
+        return True, f"listed on {source_name(src)}; the application form is on the employer's site: paste its questions", [], text
     fields = []
     for form_url in ([url.rstrip("/") + "/apply"] if src.startswith("lever:") else []) + [url]:
         try:

@@ -893,6 +893,104 @@ def test_shielded_folder():
     print("shielded folder check passed")
 
 
+def test_cost_and_title_rules():
+    """Free sources are title-filtered before scoring; a hard misfit must name a failed must-have; the paid search
+    can run every N days."""
+    import datetime as d
+    cfg = {"treg": {"title_filter": ["designer", "UX", "user experience", "-engineer", "-graphic"]}}
+    assert pipeline.title_ok(cfg, "Senior Product Designer") and pipeline.title_ok(cfg, "UX/UI Lead")
+    assert pipeline.title_ok(cfg, "Head of User Experience")
+    assert not pipeline.title_ok(cfg, "Design Engineer") and not pipeline.title_ok(cfg, "Graphic Designer")
+    assert not pipeline.title_ok(cfg, "Account Executive") and pipeline.title_ok({"treg": {}}, "Anything")
+    con = fresh_con()
+    cfg = P.config()
+    cfg["treg"].update(enabled=True, every_days=2)
+    os.environ["TREG_TOKEN"] = "test-token"
+    P.treg_state.write_text(json.dumps({"last_ok": (d.datetime.now(d.timezone.utc) - d.timedelta(hours=20)).isoformat()}))
+    called = []
+    real = sources.treg_call
+    sources.treg_call = lambda *a, **k: called.append(a) or ({"jobs": []}, 0.0)
+    try:
+        lanes = [{"id": "a", "name": "A", "description": "d", "phrases": ["x"], "weight": 9}]
+        pipeline.gather(cfg, lanes, [], summary="s", log=lambda *_: None)
+        assert not called                                                   # yesterday's paid search still counts
+        P.treg_state.write_text(json.dumps({"last_ok": (d.datetime.now(d.timezone.utc) - d.timedelta(days=2)).isoformat()}))
+        pipeline.gather(cfg, lanes, [], summary="s", log=lambda *_: None)
+        assert called
+    finally:
+        sources.treg_call = real
+        os.environ.pop("TREG_TOKEN", None)
+        P.treg_state.unlink(missing_ok=True)
+    print("cost and title rules check passed")
+
+
+def test_free_boards():
+    """The free boards' answers become jobs: remote flag, countries, level, the board's own link, a readable place."""
+    answers = {
+        "himalayas": {"jobs": [{"guid": "https://himalayas.app/c/x/jobs/ux", "applicationLink": "https://himalayas.app/c/x/jobs/ux?utm_source=api",
+                                "title": "Junior UX Researcher", "companyName": "X", "locationRestrictions": ["Romania", "Germany"],
+                                "seniority": ["Entry-level"], "pubDate": 1795844418, "description": "<p>Run interviews</p>"}]},
+        "jobicy": {"jobs": [{"jobTitle": "Senior Product Designer &amp; UX", "companyName": "Y", "jobGeo": "Europe", "jobLevel": "Senior",
+                             "url": "https://jobicy.com/jobs/1", "pubDate": "2026-11-26T04:20:55+00:00", "jobDescription": "<b>Design</b>"}]},
+        "remoteok": [{"legal": "credit us"}, {"position": "Product Designer", "company": "Z", "location": "Europe",
+                                              "url": "https://remoteOK.com/remote-jobs/1", "date": "2026-11-27T00:00:03+00:00"}],
+        "jobtech": {"hits": [{"id": "1", "headline": "UX Designer", "employer": {"name": "Framna"}, "publication_date": "2026-11-20T10:00:00",
+                              "workplace_address": {"municipality": "Kalmar", "country": "Sverige"}, "webpage_url": "https://arbetsformedlingen.se/platsbanken/annonser/1",
+                              "description": {"text": "Svenska krävs"}, "workplace_model": {"label": "Hybridarbete"}}]},
+    }
+    real = sources.http_json
+    sources.http_json = lambda url, *a, **k: answers["himalayas" if "himalayas" in url else "jobicy" if "jobicy" in url
+                                                     else "remoteok" if "remoteok" in url else "jobtech"]
+    try:
+        h = sources.himalayas(["ux researcher", "ux researcher"])
+        assert len(h) == 1 and h[0]["remote"] and h[0]["ext"]["countries"] == ["Romania", "Germany"] and h[0]["ext"]["level"] == "Entry-level"
+        assert h[0]["url"].startswith("https://himalayas.app/") and h[0]["posted"].startswith("2026")
+        j = sources.jobicy()
+        assert j[0]["title"] == "Senior Product Designer & UX" and j[0]["ext"]["countries"] == [] and j[0]["description"] == "Design"
+        r = sources.remoteok()
+        assert len(r) == 1 and r[0]["location"] == "Europe (Remote)"
+        t = sources.jobtech_se(["ux"])
+        assert t[0]["location"] == "Kalmar, Sweden (Hybridarbete)" and not t[0]["remote"]
+        cfg = {"sources": {"himalayas": True, "jobicy": True, "remoteok": True, "jobtech_se": True}, "treg": {"title_filter": ["ux", "-engineer"]}}
+        errs = []
+        got = pipeline.free_boards(cfg, errs, log=lambda *_: None)
+        assert len(got) == 4 and not errs and pipeline.board_queries(cfg) == ["ux"]
+        assert sources.source_name("himalayas") == "Himalayas" and sources.source_name("greenhouse:x") == "the company's careers page"
+    finally:
+        sources.http_json = real
+    print("free boards check passed")
+
+
+def test_residence_and_junior():
+    """Remote jobs limited to countries the person cannot live in are dropped; junior roles are kept unless the profile
+    named the lanes that welcome them."""
+    cfg = P.config()
+    cfg = {**cfg, "rules": {**cfg["rules"], "allow_locations": ["remote", "europe", "romania", "sweden"], "remote_ok": True,
+                            "remote_blocked_if_only": [], "remote_only_in": [], "exclude_location_words": []}}
+    job = lambda **k: {"title": "Product Designer", "company": "X", "location": "", "remote": True, "source": "himalayas", "posted": None, **k}
+    assert pipeline.rule_check(cfg, job(ext={"countries": ["Germany"], "must_live_in": True})) == "location"
+    assert pipeline.rule_check(cfg, job(ext={"countries": ["Germany", "Romania"], "must_live_in": True})) is None
+    assert pipeline.rule_check(cfg, job(ext={"countries": [], "must_live_in": True})) is None
+    assert pipeline.rule_check(cfg, job(source="remoteok", ext={"place_is_residence": True, "place": "San Francisco Bay Area"})) == "location"
+    assert pipeline.rule_check(cfg, job(source="remoteok", ext={"place_is_residence": True, "place": "Europe"})) is None
+    assert pipeline.is_junior({"title": "UX Researcher", "level": "Entry-Level, Junior"}) and pipeline.is_junior({"title": "Junior Designer"})
+    assert not pipeline.is_junior({"title": "Senior Product Designer", "ext": {"level": "Senior"}})
+    print("residence and junior check passed")
+
+
+def test_language_gate():
+    """A posting that needs, or is written in, a language the person does not list is dropped before scoring."""
+    sp = "romanian, english (c1) english"
+    g = lambda t: pipeline.language_gate({"title": "UX Designer", "description": t}, sp)
+    assert g("As Swedish is essential for this role, fluency in both spoken and written Swedish is required") == "Swedish"
+    assert g("Fließende Deutschkenntnisse sind erforderlich") == "German"
+    assert g("Good communication in English and/or Swedish.") == ""
+    assert g("We help large Swedish and international organisations.") == ""
+    assert g("Vi söker en designer som har erfarenhet av att arbeta med användare och som är nyfiken på att utveckla tjänster " * 3) == "Swedish"
+    assert pipeline.language_gate({"title": "x", "description": "Fluent Swedish is required"}, "swedish (c1), english") == ""
+    print("language gate check passed")
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:

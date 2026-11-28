@@ -519,6 +519,8 @@ def facts_doc(person, facts, variants, ans, today, conflicts, notes, me, made_by
         p["work_rights"] = ans["work_rights"]
         p["links"] = person.get("links", [])
         p["source"] = f"{person.get('source') or 'CV p.1'}; location, work preference and work rights: {me}"
+        if person.get("direction"):
+            p["direction"] = person["direction"]
     doc = {"person": p, "variants": {}, "fact": []}
     for v in variants:
         if v["id"] != "full":
@@ -694,6 +696,10 @@ def build(name, files, ans, keys, log=print, port=None, keep_config=False):
                        "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Lanes page.\n"
                        "# Treg searches run when .env has TREG_TOKEN (set [treg] enabled = false here to stop them).\n\n"
                        + tomlw.dumps(cfg, table_arrays=("lanes",)))
+        if keep_config and p.facts_path.exists():          # a rebuild keeps what only the person said (their direction)
+            old_person = tomllib.loads(p.facts_path.read_text()).get("person", {})
+            if old_person.get("direction"):
+                person["direction"] = old_person["direction"]
         facts_text = facts_doc(person, facts, draft["variants"], ans, today, conflicts, notes, me)
         tomllib.loads(config_text or "")         # both files must parse before anything is written
         tomllib.loads(facts_text)

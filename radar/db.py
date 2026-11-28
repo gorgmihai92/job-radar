@@ -54,7 +54,7 @@ def connect(path=None):
     added = {"packets": [("letter_path", "TEXT"), ("resume_pages", "INTEGER")],   # 26 Nov 2026
              "jobs": [("applied_at", "REAL"), ("follow_up_at", "REAL"),     # the apply tracker, 26 Nov 2026
                       ("stage", "TEXT"), ("notes", "TEXT"), ("closed_at", "REAL"),
-                      ("closed_from", "TEXT"), ("prev_status", "TEXT")]}
+                      ("closed_from", "TEXT"), ("prev_status", "TEXT"), ("level", "TEXT")]}
     for table, new in added.items():
         cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         for name, kind in new:

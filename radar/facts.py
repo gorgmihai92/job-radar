@@ -182,6 +182,8 @@ def profile_text(fx):
         lines.append("Where they can work: " + p["work_preference"])
     if p.get("work_rights"):
         lines.append("Work rights: " + p["work_rights"])
+    if p.get("direction"):
+        lines.append("Direction they are moving in (their own words): " + p["direction"])
     langs = [f["text"] for f in fx["fact"] if f.get("kind") == "language"]
     if langs:
         lines.append("Languages: " + "; ".join(langs))

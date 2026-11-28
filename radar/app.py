@@ -9,7 +9,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import db, facts, packet, pipeline, profile, settings, setup
+from . import db, facts, packet, pipeline, profile, settings, setup, sources
 
 LOCK = threading.Lock()
 STATE = {"running": False, "log": [], "jobs": {}}
@@ -375,8 +375,9 @@ def card(j, lanes, full=False, queue=False, has_packet=False, here=False, new=Fa
     why = j["dismiss_reason"] or j["filter_reason"] or ""
     chip = (f" <span class='chip st'>{e(STATUS_WORDS[st])}{': ' + e(why) if why and st in ('dismissed', 'filtered') else ''}</span>"
             if st in STATUS_WORDS and not queue else "")
+    via = sources.source_name(j["source"] if "source" in j.keys() else "")
     where = " · ".join(e(x) for x in (j["company"], j["location"], "remote" if j["remote"] and "remote" not in str(j["location"] or "").lower() else "",
-                                       j["salary"]) if x)
+                                       j["salary"], f"via {via}" if via else "") if x)
     kind = " ".join(x for x in ((f"<span class=chip>{e(ln)}</span>" if ln else ""),
                                  (f"<span class=m>résumé: {e(j['variant'])}</span>" if j["variant"] else "")) if x)
     fit = f"<span class=fit>{j['fit']:.0f}/10</span>" if j["fit"] is not None else "<span class='fit m'>not scored yet</span>"
@@ -688,7 +689,7 @@ def v_report(con, q):
     spend = con.execute("SELECT purpose, COUNT(*) n, SUM(cost) c FROM usage WHERE at>=? GROUP BY purpose", (month,)).fetchall()
     treg = con.execute("SELECT COALESCE(SUM(cost_treg),0) FROM runs WHERE started>=?", (month,)).fetchone()[0]
     cnt = lambda s: con.execute(f"SELECT COUNT(*) FROM jobs WHERE {s}").fetchone()[0]
-    funnel = [("Seen", cnt("1")), ("Passed rules", cnt("filter_reason IS NULL OR filter_reason IN ('low fit','no lane','hard requirement')")),
+    funnel = [("Seen", cnt("1")), ("Passed rules", cnt("filter_reason IS NULL OR filter_reason IN ('low fit','no lane','hard requirement','too junior')")),
               ("On the radar", cnt("fit IS NOT NULL AND (filter_reason IS NULL)")), ("Saved", cnt("status IN ('saved','applied')")),
               ("Packets", con.execute("SELECT COUNT(*) FROM packets WHERE status='draft'").fetchone()[0]), ("Applied", cnt("status='applied'"))]
     top = max(1, funnel[0][1])
@@ -716,8 +717,9 @@ def v_report(con, q):
         f"<td class=n>{by_lane.get(l['id'], {}).get('saved', 0) + by_lane.get(l['id'], {}).get('applied', 0)}</td>"
         f"<td class=n>{by_lane.get(l['id'], {}).get('dismissed', 0)}</td></tr>" for l in db.lanes(con, active_only=False)) + "</table>")
     since = time.time() - 14 * 86400
-    dropped = con.execute("SELECT * FROM jobs WHERE status='filtered' AND first_seen>=? AND filter_reason!='old card' "
+    dropped = con.execute("SELECT * FROM jobs WHERE status='filtered' AND first_seen>=? AND filter_reason NOT IN ('old card','title filter') "
                           "ORDER BY COALESCE(fit, 0) DESC, first_seen DESC LIMIT 80", (since,)).fetchall()
+    by_title = con.execute("SELECT COUNT(*) FROM jobs WHERE status='filtered' AND filter_reason='title filter' AND first_seen>=?", (since,)).fetchone()[0]
     dropped += con.execute("SELECT * FROM jobs WHERE status='filtered' AND filter_reason='old card' "
                            "ORDER BY COALESCE(fit, 0) DESC, first_seen DESC LIMIT 40").fetchall()
     dismissed = con.execute("SELECT j.* FROM jobs j WHERE status='dismissed' ORDER BY (SELECT MAX(at) FROM feedback f WHERE f.job_id=j.id) DESC LIMIT 40").fetchall()
@@ -728,7 +730,8 @@ def v_report(con, q):
                        f"<td class=n>{fit(r)}</td><td class=m>{e(why(r) or '')}</td>"
                        f"<td><button onclick=\"fb('{e(r['id'])}','restore',this)\">Bring back</button></td></tr>" for r in rs)
     head = "<table><tr><th>Role</th><th>Company</th><th class=n>Fit</th><th>Why</th><th></th></tr>"
-    b.append(f"<h2>Dropped ({len(dropped)})</h2><p class=m>In the last 14 days, and cards that left the radar after 21 days.</p><p class=m>By the rules or the scorer, best fit first. "
+    b.append(f"<h2>Dropped ({len(dropped)})</h2><p class=m>In the last 14 days, and cards that left the radar after 21 days."
+             + (f" Not listed: {by_title} jobs from the free boards whose titles are not yours (title filter)." if by_title else "") + "</p><p class=m>By the rules or the scorer, best fit first. "
              "“Bring back” puts it on the radar (one the scorer never saw is scored in the next search). Check these now and then: "
              "a rule that drops good roles should change.</p>"
              + (head + rows(dropped, lambda r: r["filter_reason"]) + "</table>" if dropped else "<p class=m>None.</p>"))
