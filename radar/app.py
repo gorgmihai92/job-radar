@@ -42,8 +42,8 @@ dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:10px 0 0}dt{
 button,select,input,textarea{font:inherit;color:inherit}button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
 button.p{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}button:disabled{opacity:.5;cursor:not-allowed}.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}textarea{width:100%;min-height:60px}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.bar{height:8px;background:var(--acc);border-radius:4px}.empty{color:var(--mute);padding:30px 0;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;vertical-align:bottom}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}td.nw,th.nw{white-space:nowrap;overflow-wrap:normal}.pill.on{background:var(--acc);color:var(--on-acc)}.bar{height:8px;background:var(--acc);border-radius:4px}.empty{color:var(--mute);padding:30px 0;text-align:center}
 .flag{border-left:3px solid var(--bad);padding-left:10px}.gap{border-left:3px solid var(--warn);padding-left:10px}.ok{border-left:3px solid var(--good);padding-left:10px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.stat b{display:block;font-size:22px}pre{white-space:pre-wrap;font-size:13px;color:var(--mute)}
 @media (max-width:900px){nav{position:static}nav .in{flex-wrap:nowrap;overflow-x:auto}nav a,nav b,nav span{white-space:nowrap}.bar-sticky{top:0!important}}
@@ -683,15 +683,33 @@ def v_lanes(con, q):
     return page("Lanes", "".join(body), "/lanes")
 
 
+PASSED = "filter_reason IS NULL OR filter_reason IN ('low fit','no lane','hard requirement','too junior')"
+ON_RADAR = "fit IS NOT NULL AND filter_reason IS NULL"
+SAVED = "status IN ('saved','applied')"
+PERIODS = {"day": ("Today", "today"), "week": ("7 days", "in the last 7 days"), "month": ("30 days", "in the last 30 days"),
+           "all": ("All", "since the start")}
+
+
+def period_start(period, now=None):
+    """Start of a Report period as a timestamp: today from midnight, 7 or 30 days back, or 0 for all."""
+    now = now or dt.datetime.now()
+    if period == "day":
+        return now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    return (now - dt.timedelta(days={"week": 7, "month": 30}[period])).timestamp() if period in ("week", "month") else 0.0
+
+
 def v_report(con, q):
     runs = con.execute("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 14").fetchall()
     month = dt.datetime.now().replace(day=1, hour=0, minute=0, second=0).timestamp()
     spend = con.execute("SELECT purpose, COUNT(*) n, SUM(cost) c FROM usage WHERE at>=? GROUP BY purpose", (month,)).fetchall()
     treg = con.execute("SELECT COALESCE(SUM(cost_treg),0) FROM runs WHERE started>=?", (month,)).fetchone()[0]
-    cnt = lambda s: con.execute(f"SELECT COUNT(*) FROM jobs WHERE {s}").fetchone()[0]
-    funnel = [("Seen", cnt("1")), ("Passed rules", cnt("filter_reason IS NULL OR filter_reason IN ('low fit','no lane','hard requirement','too junior')")),
-              ("On the radar", cnt("fit IS NOT NULL AND (filter_reason IS NULL)")), ("Saved", cnt("status IN ('saved','applied')")),
-              ("Packets", con.execute("SELECT COUNT(*) FROM packets WHERE status='draft'").fetchone()[0]), ("Applied", cnt("status='applied'"))]
+    period = q.get("p", ["all"])[0]
+    period = period if period in PERIODS else "all"
+    since = period_start(period)
+    cnt = lambda s: con.execute(f"SELECT COUNT(*) FROM jobs WHERE ({s}) AND COALESCE(first_seen, 0)>=?", (since,)).fetchone()[0]
+    funnel = [("Seen", cnt("1")), ("Passed rules", cnt(PASSED)), ("On the radar", cnt(ON_RADAR)), ("Saved", cnt(SAVED)),
+              ("Packets", con.execute("SELECT COUNT(*) FROM packets p JOIN jobs j ON j.id=p.job_id WHERE p.status='draft' AND COALESCE(j.first_seen, 0)>=?",
+                                      (since,)).fetchone()[0]), ("Applied", cnt("status='applied'"))]
     top = max(1, funnel[0][1])
     total = sum(r["c"] or 0 for r in spend) + treg
     last_run = f"{dt.datetime.fromtimestamp(runs[0]['started']):%d %b %H:%M}" if runs else "none yet"
@@ -699,44 +717,55 @@ def v_report(con, q):
          f"<div class='card stat'><span class=m>Spent this month</span><b>${total:.3f}</b></div>"
          f"<div class='card stat'><span class=m>Open questions</span><b>{con.execute('SELECT COUNT(*) FROM questions WHERE answer IS NULL').fetchone()[0]}</b></div>"
          f"<div class='card stat'><span class=m>Last search</span><b>{last_run}</b></div>"]
-    b.append("</div><h2>Funnel</h2><table>" + "".join(
-        f"<tr><td style='width:140px'>{k}</td><td><div class=bar style='width:{max(1, 100 * v / top):.1f}%'></div></td><td class=n style='width:60px'>{v}</td></tr>" for k, v in funnel) + "</table>")
+    pick = "".join(f"<a class='pill{' on' if k == period else ''}' href='/report?p={k}'{' aria-current=true' if k == period else ''}>{v[0]}</a>"
+                   for k, v in PERIODS.items())
+    b.append(f"</div><div class=row style='margin-top:28px'><h2 style='margin:0'>Funnel</h2><span class=sp style='flex:1'></span>"
+             f"<span class=row style='gap:6px'>{pick}</span></div>"
+             f"<p class=m>Jobs first found {PERIODS[period][1]}, and how far they got.</p><table>" + "".join(
+        f"<tr><td style='width:140px'>{k}</td><td>{f"<div class=bar style='width:{max(1, 100 * v / top):.1f}%'></div>" if v else ''}</td><td class=n style='width:60px'>{v}</td></tr>" for k, v in funnel) + "</table>")
+    if period in ("week", "month"):
+        days = con.execute(f"SELECT date(first_seen,'unixepoch','localtime') d, COUNT(*) seen, SUM({PASSED}) passed, SUM({ON_RADAR}) radar, "
+                           f"SUM({SAVED}) saved, SUM(status='applied') applied FROM jobs WHERE first_seen>=? GROUP BY d ORDER BY d DESC", (since,)).fetchall()
+        b.append("<h3 class=m style='margin:18px 0 4px;font-weight:500'>By day</h3><div class=tw><table><tr><th class=nw>Day</th><th class=n>Seen</th><th class=n>Passed rules</th><th class=n>On the radar</th><th class=n>Saved</th><th class=n>Applied</th></tr>"
+                 + "".join(f"<tr><td class=nw>{dt.date.fromisoformat(r['d']):%a %d %b}</td><td class=n>{r['seen']}</td><td class=n>{r['passed'] or 0}</td>"
+                           f"<td class=n>{r['radar'] or 0}</td><td class=n>{r['saved'] or 0}</td><td class=n>{r['applied'] or 0}</td></tr>" for r in days)
+                 + "</table></div>" + ("" if days else "<p class=m>No jobs found in this period.</p>"))
     b.append("<h2>Spend this month</h2><table><tr><th>What</th><th class=n>Calls</th><th class=n>USD</th></tr>" + "".join(
         f"<tr><td>Claude: {e(r['purpose'])}</td><td class=n>{r['n']}</td><td class=n>{(r['c'] or 0):.4f}</td></tr>" for r in spend)
         + f"<tr><td>Treg job results</td><td class=n></td><td class=n>{treg:.4f}</td></tr></table>")
-    b.append("<h2>Searches</h2><table><tr><th>Started</th><th class=n>Fetched</th><th class=n>New</th><th class=n>Passed rules</th><th class=n>Scored</th><th class=n>Kept</th><th class=n>USD</th><th>Dropped</th></tr>" + "".join(
-        f"<tr><td>{dt.datetime.fromtimestamp(r['started']):%a %d %b %H:%M}</td><td class=n>{r['fetched']}</td><td class=n>{r['new']}</td><td class=n>{r['after_rules']}</td>"
+    b.append("<h2>Searches</h2><div class=tw><table><tr><th class=nw>Started</th><th class=n>Fetched</th><th class=n>New</th><th class=n>Passed<br>rules</th><th class=n>Scored</th><th class=n>Kept</th><th class=n>USD</th><th>Dropped</th></tr>" + "".join(
+        f"<tr><td class=nw>{dt.datetime.fromtimestamp(r['started']):%a %d %b %H:%M}</td><td class=n>{r['fetched']}</td><td class=n>{r['new']}</td><td class=n>{r['after_rules']}</td>"
         f"<td class=n>{r['scored']}</td><td class=n>{r['kept']}</td><td class=n>{(r['cost_llm'] or 0) + (r['cost_treg'] or 0):.4f}</td>"
-        f"<td class=m>{e(', '.join(f'{k} {v}' for k, v in jl(r['dropped'], {}).items()))}{' · errors: ' + e('; '.join(jl(r['errors'], []))) if jl(r['errors'], []) else ''}</td></tr>" for r in runs) + "</table>"
+        f"<td class=m style='min-width:240px'>{e(', '.join(f'{k} {v}' for k, v in jl(r['dropped'], {}).items()))}{' · errors: ' + e('; '.join(jl(r['errors'], []))) if jl(r['errors'], []) else ''}</td></tr>" for r in runs) + "</table></div>"
         + ("" if runs else "<p class=m>No search has finished yet.</p>"))
     by_lane = {}
     for r in con.execute("SELECT lane, status, COUNT(*) n FROM jobs WHERE lane IS NOT NULL GROUP BY lane, status"):
         by_lane.setdefault(r["lane"], {})[r["status"]] = r["n"]
-    b.append("<h2>Lanes</h2><table><tr><th>Lane</th><th class=n>Weight</th><th class=n>On radar</th><th class=n>Saved</th><th class=n>Dismissed</th></tr>" + "".join(
-        f"<tr><td>{e(l['name'])}</td><td class=n>{l['weight']:.2f}</td><td class=n>{by_lane.get(l['id'], {}).get('scored', 0)}</td>"
+    b.append("<h2>Lanes</h2><div class=tw><table><tr><th>Lane</th><th class=n>Weight</th><th class=n>On radar</th><th class=n>Saved</th><th class=n>Dismissed</th></tr>" + "".join(
+        f"<tr><td style='min-width:180px;overflow-wrap:normal'>{e(l['name'])}</td><td class=n>{l['weight']:.2f}</td><td class=n>{by_lane.get(l['id'], {}).get('scored', 0)}</td>"
         f"<td class=n>{by_lane.get(l['id'], {}).get('saved', 0) + by_lane.get(l['id'], {}).get('applied', 0)}</td>"
-        f"<td class=n>{by_lane.get(l['id'], {}).get('dismissed', 0)}</td></tr>" for l in db.lanes(con, active_only=False)) + "</table>")
-    since = time.time() - 14 * 86400
+        f"<td class=n>{by_lane.get(l['id'], {}).get('dismissed', 0)}</td></tr>" for l in db.lanes(con, active_only=False)) + "</table></div>")
+    recent = time.time() - 14 * 86400
     dropped = con.execute("SELECT * FROM jobs WHERE status='filtered' AND first_seen>=? AND filter_reason NOT IN ('old card','title filter') "
-                          "ORDER BY COALESCE(fit, 0) DESC, first_seen DESC LIMIT 80", (since,)).fetchall()
-    by_title = con.execute("SELECT COUNT(*) FROM jobs WHERE status='filtered' AND filter_reason='title filter' AND first_seen>=?", (since,)).fetchone()[0]
+                          "ORDER BY COALESCE(fit, 0) DESC, first_seen DESC LIMIT 80", (recent,)).fetchall()
+    by_title = con.execute("SELECT COUNT(*) FROM jobs WHERE status='filtered' AND filter_reason='title filter' AND first_seen>=?", (recent,)).fetchone()[0]
     dropped += con.execute("SELECT * FROM jobs WHERE status='filtered' AND filter_reason='old card' "
                            "ORDER BY COALESCE(fit, 0) DESC, first_seen DESC LIMIT 40").fetchall()
     dismissed = con.execute("SELECT j.* FROM jobs j WHERE status='dismissed' ORDER BY (SELECT MAX(at) FROM feedback f WHERE f.job_id=j.id) DESC LIMIT 40").fetchall()
 
     def rows(rs, why):
         fit = lambda r: "" if r["fit"] is None else f"{r['fit']:.0f}"
-        return "".join(f"<tr><td><a href='/job/{e(r['id'])}'>{e(r['title'])}</a></td><td>{e(r['company'] or '')}</td>"
-                       f"<td class=n>{fit(r)}</td><td class=m>{e(why(r) or '')}</td>"
+        return "".join(f"<tr><td style='min-width:180px;overflow-wrap:normal'><a href='/job/{e(r['id'])}'>{e(r['title'])}</a></td><td style='min-width:110px'>{e(r['company'] or '')}</td>"
+                       f"<td class=n>{fit(r)}</td><td class=m style='min-width:160px'>{e(why(r) or '')}</td>"
                        f"<td><button onclick=\"fb('{e(r['id'])}','restore',this)\">Bring back</button></td></tr>" for r in rs)
-    head = "<table><tr><th>Role</th><th>Company</th><th class=n>Fit</th><th>Why</th><th></th></tr>"
+    head = "<div class=tw><table><tr><th>Role</th><th>Company</th><th class=n>Fit</th><th>Why</th><th></th></tr>"
     b.append(f"<h2>Dropped ({len(dropped)})</h2><p class=m>In the last 14 days, and cards that left the radar after 21 days."
              + (f" Not listed: {by_title} jobs from the free boards whose titles are not yours (title filter)." if by_title else "") + "</p><p class=m>By the rules or the scorer, best fit first. "
              "“Bring back” puts it on the radar (one the scorer never saw is scored in the next search). Check these now and then: "
              "a rule that drops good roles should change.</p>"
-             + (head + rows(dropped, lambda r: r["filter_reason"]) + "</table>" if dropped else "<p class=m>None.</p>"))
+             + (head + rows(dropped, lambda r: r["filter_reason"]) + "</table></div>" if dropped else "<p class=m>None.</p>"))
     b.append(f"<h2>Not interested ({len(dismissed)})</h2>"
-             + (head + rows(dismissed, lambda r: r["dismiss_reason"]) + "</table>" if dismissed else "<p class=m>None.</p>"))
+             + (head + rows(dismissed, lambda r: r["dismiss_reason"]) + "</table></div>" if dismissed else "<p class=m>None.</p>"))
     if STATE["log"]:
         b.append("<h2>Last log</h2><pre>" + e("\n".join(STATE["log"][-40:])) + "</pre>")
     return page("Report", "".join(b), "/report")

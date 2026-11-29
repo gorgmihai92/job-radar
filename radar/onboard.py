@@ -292,9 +292,11 @@ def config_from_answers(ans, target, port, dcfg):
     remote = ans["remote"]
     allow = [] if remote == "no" else ["remote"]
     remote_geo, blocked, only_in, loc_words = [], [], [], []
-    if remote == "europe":
-        allow += ["europe", "emea", "eu"]
-        remote_geo = [{"city": "Europe"}]
+    if remote in ("europe", "worldwide"):
+        # "worldwide" means an employer anywhere, but the role must still accept someone living where they live:
+        # remote jobs open only to countries where they have no right to work stay out in both cases
+        allow += ["europe", "emea", "eu"] + (["worldwide", "anywhere", "global"] if remote == "worldwide" else [])
+        remote_geo = [{"city": "Europe"}] if remote == "europe" else []
         blocked = [c for c in NON_EUROPE if c.lower() not in mine_l]
         loc_words = [w for c, ws in REGION_ONLY_WORDS.items() if c not in mine for w in ws]
     elif remote == "my-country":
@@ -335,7 +337,7 @@ def config_from_answers(ans, target, port, dcfg):
 
 def work_preference(ans):
     bits = [f"Based in {ans['based_in']}."]
-    bits.append({"europe": "Open to remote roles in Europe.", "worldwide": "Open to remote roles anywhere.",
+    bits.append({"europe": "Open to remote roles in Europe.", "worldwide": "Open to remote roles with employers anywhere in the world.",
                  "my-country": "Open to remote roles in their own country.", "no": "Not looking for remote roles."}[ans["remote"]])
     if ans["relocate_to"]:
         bits.append(f"Would relocate to: {ans['relocate_to']}.")

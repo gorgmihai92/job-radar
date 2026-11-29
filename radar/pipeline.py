@@ -269,7 +269,7 @@ def free_boards(cfg, errors, log=print, step=lambda *a, **k: None):
     s = cfg.get("sources") or {}
     q = board_queries(cfg)
     calls = [("Himalayas", s.get("himalayas") and q, lambda: sources.himalayas(q, pages=2)),
-             ("Jobicy", s.get("jobicy") and q, lambda: sources.jobicy(geo=s.get("jobicy_geo") or "europe", industry=s.get("jobicy_industry") or "")),
+             ("Jobicy", s.get("jobicy") and q, lambda: sources.jobicy(geo=s.get("jobicy_geo", "europe") or "", industry=s.get("jobicy_industry") or "")),
              ("Remote OK", s.get("remoteok") and q, lambda: sources.remoteok(s.get("remoteok_tag") or "")),
              ("Sweden (Platsbanken)", s.get("jobtech_se") and q, lambda: sources.jobtech_se(q))]
     out, failed, tried = [], [], 0

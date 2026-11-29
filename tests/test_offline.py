@@ -111,6 +111,13 @@ def test_pipeline():
     assert (t["title"], t["company"], t["remote"], t["url"], t["ext"]["countries"]) == ("X", "Y", True, "u", ["Germany"]), t
     for v in (app.v_radar, app.v_saved, app.v_rush, app.v_questions, app.v_lanes, app.v_report):
         assert "<main>" in v(con, {})
+    for per in ("day", "week", "month", "all", "bogus"):                           # Report funnel by period
+        assert "Funnel" in app.v_report(con, {"p": [per]})
+    noon = app.dt.datetime(2026, 11, 29, 12, 30)
+    assert app.period_start("day", noon) == app.dt.datetime(2026, 11, 29).timestamp()
+    assert app.period_start("week", noon) == app.dt.datetime(2026, 11, 22, 12, 30).timestamp() and app.period_start("all", noon) == 0
+    con.execute("UPDATE jobs SET first_seen=? WHERE id=?", (noon.timestamp() - 40 * 86400, j["id"]))
+    assert ">0</td></tr>" in app.v_report(con, {"p": ["month"]}).split("Funnel")[1].split("</table>")[0]   # old job out of 30 days
     assert app.v_job(con, j["id"]) and "tester" in app.v_radar(con, {})
     fp = packet.FormParser()
     fp.feed('<label for=a>Why us? *</label><input id=a name=q1><label>Salary</label><input name=s>')
@@ -989,6 +996,22 @@ def test_language_gate():
     assert g("Vi söker en designer som har erfarenhet av att arbeta med användare och som är nyfiken på att utveckla tjänster " * 3) == "Swedish"
     assert pipeline.language_gate({"title": "x", "description": "Fluent Swedish is required"}, "swedish (c1), english") == ""
     print("language gate check passed")
+
+
+def test_worldwide_remote():
+    """'Remote: anywhere' searches every region but still keeps out remote jobs open only where the person cannot work."""
+    import tomllib
+    from radar import onboard
+    dcfg = tomllib.loads(open(profile.DEFAULTS).read())
+    ans = {"based_in": "Bucharest, Romania", "remote": "worldwide", "relocate_to": "Sweden; Denmark", "work_rights": "EU",
+           "languages": "", "seniority": "senior", "interests": "", "avoid": ""}
+    target = {"lanes": [{"id": "a", "name": "A", "description": "d", "phrases": ["x"], "weight": 8}], "title_filter": [], "exclude_title_words": []}
+    w = onboard.config_from_answers(ans, target, 8790, dcfg)
+    e = onboard.config_from_answers({**ans, "remote": "europe"}, target, 8790, dcfg)
+    assert w["treg"]["remote_geo"] == [] and e["treg"]["remote_geo"] == [{"city": "Europe"}]
+    assert "United States" in w["rules"]["remote_blocked_if_only"] and w["rules"]["remote_blocked_if_only"] == e["rules"]["remote_blocked_if_only"]
+    assert "worldwide" in w["rules"]["allow_locations"] and "sweden" in w["rules"]["allow_locations"]
+    print("worldwide remote check passed")
 
 
 if __name__ == "__main__":          # without pytest: every check, in file order

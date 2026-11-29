@@ -68,7 +68,7 @@ require_key = true               # the page opens only via the link `radar serve
 [sources]                        # free job boards, searched every run at no cost; only new titles that pass your rules are scored
 himalayas = true                 # remote jobs (himalayas.app)
 jobicy = true                    # remote jobs open to Europe (jobicy.com)
-jobicy_geo = "europe"            # where the person lives: europe, emea, uk, usa, romania, ...
+jobicy_geo = "europe"            # where the person lives: europe, emea, uk, usa, ...; "" for every region (rules then sort)
 jobicy_industry = ""             # e.g. "design-multimedia"; empty: every industry (your title filter does the sorting)
 remoteok = true                  # remote jobs (remoteok.com)
 remoteok_tag = ""                # e.g. "design"
