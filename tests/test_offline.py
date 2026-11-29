@@ -909,6 +909,14 @@ def test_cost_and_title_rules():
     assert pipeline.title_ok(cfg, "Head of User Experience")
     assert not pipeline.title_ok(cfg, "Design Engineer") and not pipeline.title_ok(cfg, "Graphic Designer")
     assert not pipeline.title_ok(cfg, "Account Executive") and pipeline.title_ok({"treg": {}}, "Anything")
+    cfg = {"treg": {"title_filter": ["designer", "design engineer", "creative director", "-engineer", "-mechanical"]},
+           "rules": {**P.config()["rules"], "exclude_title_words": ["engineer", "mechanical"], "avoid_companies": []}}
+    assert pipeline.title_ok(cfg, "Staff Design Engineer") and pipeline.title_ok(cfg, "Associate Creative Director")
+    assert not pipeline.title_ok(cfg, "Mechanical Design Engineer") and not pipeline.title_ok(cfg, "Software Engineer")
+    job = lambda t: {"title": t, "location": "Remote", "company": "x", "posted": None}
+    assert pipeline.rule_check(cfg, job("Design Engineer")) != "excluded title word"      # the asked-for phrase wins
+    assert pipeline.rule_check(cfg, job("Mechanical Design Engineer")) == "excluded title word"
+    assert pipeline.rule_check(cfg, job("Software Engineer")) == "excluded title word"
     con = fresh_con()
     cfg = P.config()
     cfg["treg"].update(enabled=True, every_days=2)

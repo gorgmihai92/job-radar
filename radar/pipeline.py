@@ -98,16 +98,29 @@ def is_junior(j):
     return any(_word(w, title) for w in JUNIOR_WORDS - {"associate"})
 
 
+def _has(phrase, t):
+    return all(_word(w, t) for w in phrase.split())
+
+
+def wanted_phrases(cfg, title):
+    """The title filter's phrases of two or more words that this title matches, e.g. "design engineer"."""
+    t = str(title or "").lower()
+    terms = (cfg.get("treg") or {}).get("title_filter") or []
+    return [x.strip().lower() for x in terms if not x.strip().startswith("-") and len(x.split()) > 1 and _has(x.strip().lower(), t)]
+
+
 def title_ok(cfg, title):
     """The Treg title filter, applied here to sources that cannot filter titles themselves (free boards, watchlist):
-    an entry matches when all its words are in the title; "-word" keeps a title out. No filter: every title passes."""
+    an entry matches when all its words are in the title; "-word" keeps a title out, unless a longer phrase you asked
+    for holds that word ("design engineer" passes "-engineer"; "mechanical engineer" does not). No filter: all pass."""
     terms = (cfg.get("treg") or {}).get("title_filter") or []
     t = str(title or "").lower()
     plus = [x.strip().lower() for x in terms if x.strip() and not x.strip().startswith("-")]
     minus = [x.strip()[1:].lower() for x in terms if x.strip().startswith("-") and len(x.strip()) > 1]
-    if any(all(_word(w, t) for w in m.split()) for m in minus):
+    keep = wanted_phrases(cfg, title)
+    if any(_has(m, t) and not any(_word(m, k) for k in keep) for m in minus):
         return False
-    return not plus or any(all(_word(w, t) for w in p.split()) for p in plus)
+    return not plus or any(_has(p, t) for p in plus)
 
 
 def rule_check(cfg, j, now=None):
@@ -118,6 +131,8 @@ def rule_check(cfg, j, now=None):
     hit = [w for w in r["exclude_title_words"] if _word(w, title)]
     if hit and r.get("junior_ok_for") and any(_word(w, title) for w in r["junior_ok_for"]):
         hit = [w for w in hit if w.lower() not in JUNIOR_WORDS]       # "Junior UX Researcher" passes; "Junior Designer" does not
+    keep = wanted_phrases(cfg, title) if hit else []
+    hit = [w for w in hit if not any(_word(w, k) for k in keep)]       # a phrase you asked for ("design engineer") beats "engineer"
     if hit:
         return "excluded title word"
     if company_key(j["company"]) in {company_key(c) for c in r["avoid_companies"]} - {""}:
