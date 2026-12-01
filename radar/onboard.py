@@ -88,8 +88,9 @@ one rule is: nothing beyond what the documents say.
 - kind and fields:
   role: title, org, start, end ("Mon YYYY", "YYYY" or "present"), family, context; text "".
   bullet: text, parent = the id of its role. Lines from sections without a role (projects, volunteering,
-  publications) become a role-like entry for that section (title = the project or section name, org may be "",
-  family "section") with the lines as its bullets. Section entries never count as work experience.
+  publications) go under ONE role-like entry per CV section (title = the section's name, e.g. "Projects",
+  "Publications", "Volunteering"; org ""; family "section"), each project or item a bullet under it. The résumé
+  prints each section under its own heading after Experience. Section entries never count as work experience.
   summary (1-3 short openings usable on a résumé, each built only from the CV's own words), education, course,
   mentoring, skill, language, award: the whole line in text (including institution and years), and title,
   org, start, end, family, context, parent all "".
@@ -521,8 +522,9 @@ def facts_doc(person, facts, variants, ans, today, conflicts, notes, me, made_by
         p["work_rights"] = ans["work_rights"]
         p["links"] = person.get("links", [])
         p["source"] = f"{person.get('source') or 'CV p.1'}; location, work preference and work rights: {me}"
-        if person.get("direction"):
-            p["direction"] = person["direction"]
+        for k in ("direction", "pronouns", "photo"):
+            if person.get(k):
+                p[k] = person[k]
     doc = {"person": p, "variants": {}, "fact": []}
     for v in variants:
         if v["id"] != "full":
@@ -539,6 +541,8 @@ def facts_doc(person, facts, variants, ans, today, conflicts, notes, me, made_by
             for k in ("family", "context", "url"):
                 if f.get(k):
                     item[k] = f[k]
+            if f.get("extra") is True and f.get("family") == "section":   # a section shown at the end of the résumé and trimmed first (essays, a blog)
+                item["extra"] = True
             item["text"] = ""
         else:
             if f.get("parent"):
@@ -700,8 +704,9 @@ def build(name, files, ans, keys, log=print, port=None, keep_config=False):
                        + tomlw.dumps(cfg, table_arrays=("lanes",)))
         if keep_config and p.facts_path.exists():          # a rebuild keeps what only the person said (their direction)
             old_person = tomllib.loads(p.facts_path.read_text()).get("person", {})
-            if old_person.get("direction"):
-                person["direction"] = old_person["direction"]
+            for k in ("direction", "pronouns", "photo"):
+                if old_person.get(k):
+                    person[k] = old_person[k]
         facts_text = facts_doc(person, facts, draft["variants"], ans, today, conflicts, notes, me)
         tomllib.loads(config_text or "")         # both files must parse before anything is written
         tomllib.loads(facts_text)
@@ -808,6 +813,11 @@ def write_profile(name, data, update=False, log=print):
         for f0 in old_doc.get("fact", []):   # the person's own answers (Questions page, their language answer) need no document check
             if f0.get("id") not in kept_ids and (f0.get("kind") == "answer" or (no_lang and f0.get("kind") == "language")):
                 facts.append({**{k: "" for k in FACT_FIELDS}, **f0, "tags": f0.get("tags") or ["core"]})
+    if update:                          # a section the person moved to the end (extra = true) stays there
+        extra_ids = {f0.get("id") for f0 in old_doc.get("fact", []) if f0.get("extra")}
+        for f in facts:
+            if f["id"] in extra_ids and f.get("kind") == "role" and f.get("family") == "section":
+                f["extra"] = True
     mark_held(facts, conflicts)
     for f in facts:
         if f["id"] in settled:

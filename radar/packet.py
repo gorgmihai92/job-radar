@@ -198,9 +198,12 @@ def build(con, cfg, job_id, log=print, pasted=None, step=lambda *a, **k: None):
             a["draft"], a["answer"], a["status"] = a["answer"], "", "gap"
             a["question_for_candidate"] = a["question_for_candidate"] or f"Please confirm or write the answer for: {a['field']}"
     step("pdf", "résumé and cover letter")
+    tailored = tailor(out, valid)
     ids = facts.select(fx, out["variant"], out["resume_fact_ids"])
+    if tailored.get("summary"):        # the summary written for this role replaces the stock one
+        ids = [i for i in ids if fx["by_id"][i].get("kind") != "summary"]
     base = file_base(fx, job, job_id)
-    pdf, ids, trimmed = fit_one_page(fx, ids, f"{base}-CV", f"– {job['title']}, {job['company']}", out["variant"] != "full")
+    pdf, ids, trimmed = fit_one_page(fx, ids, f"{base}-CV", f"– {job['title']}, {job['company']}", out["variant"] != "full", tailored=shown(tailored))
     pages = facts.pages(pdf) if pdf.suffix == ".pdf" else 0
     if trimmed:
         log(f"résumé trimmed: {trimmed} bullet(s) left out" + (", still more than one page" if pages > 1 else " to fit one page"))
@@ -213,18 +216,18 @@ def build(con, cfg, job_id, log=print, pasted=None, step=lambda *a, **k: None):
                 c["pdf"] = not c["unsourced"]
         out["cover_letter"] = old_cl
         kept = [c["text"] for c in old_cl if c.get("pdf", True)]
-        letter = facts.render_letter(fx, kept, job["company"], job["title"], f"{base}-Cover-letter") if kept else None
+        letter = facts.render_letter(fx, kept, job["company"], job["title"], f"{base}-Cover-letter", **letter_extras(tailored)) if kept else None
         log("kept your edited cover letter")
     else:
         kept = [c["text"] for c in out["cover_letter"] if c["pdf"]]
-        letter = facts.render_letter(fx, kept, job["company"], job["title"], f"{base}-Cover-letter") if kept else None
+        letter = facts.render_letter(fx, kept, job["company"], job["title"], f"{base}-Cover-letter", **letter_extras(tailored)) if kept else None
     if soft_closed:
         out["red_flags"].insert(0, {"requirement": "The posting may be closed",
                                     "why": "Its page has words like “no longer accepting applications”. Check it in the browser before you apply."})
 
     step("save", "")
     for a in out["answers"]:
-        if a["status"] == "gap" and a["question_for_candidate"]:
+        if a["status"] == "gap" and a["question_for_candidate"] and not not_a_question(a["field"]):
             exists = con.execute("SELECT 1 FROM questions WHERE job_id=? AND field=?", (job_id, a["field"])).fetchone()
             if not exists:
                 con.execute("INSERT INTO questions(job_id,field,question,reusable,created) VALUES(?,?,?,?,?)",
@@ -235,11 +238,11 @@ def build(con, cfg, job_id, log=print, pasted=None, step=lambda *a, **k: None):
                        + " (ignored; read it yourself and decide)"})
     out["red_flags"] = checks + out["red_flags"]
     con.execute(
-        "INSERT OR REPLACE INTO packets(job_id,created,live,live_note,fields,resume_variant,resume_facts,resume_path,cover_letter,answers,red_flags,cost,status,letter_path,resume_pages)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT OR REPLACE INTO packets(job_id,created,live,live_note,fields,resume_variant,resume_facts,resume_path,cover_letter,answers,red_flags,cost,status,letter_path,resume_pages,tailored)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (job_id, time.time(), None if live is None else int(live), note, json.dumps(fields), out["variant"], json.dumps(ids),
          str(pdf), json.dumps(out["cover_letter"]), json.dumps(out["answers"]), json.dumps(out["red_flags"]), cost, "draft",
-         str(letter) if letter else None, pages))
+         str(letter) if letter else None, pages, json.dumps(tailored)))
     con.execute("UPDATE jobs SET status='saved' WHERE id=? AND status IN ('scored','new')", (job_id,))   # not over a button pressed meanwhile
     con.commit()
     log(f"packet ready: résumé {pdf.name}, {sum(a['status'] == 'gap' for a in out['answers'])} gaps, {len(out['red_flags'])} red flags, ${cost:.4f}")
@@ -257,30 +260,67 @@ def file_base(fx, job, job_id):
     return f"{name}-{part(job['company'], 30) or 'Company'}-{str(job_id)[:6]}"
 
 
-def fit_one_page(fx, ids, name, hint, one_page=True, tries=8):
+def tailor(out, valid):
+    """The headline, summary and salutation written for this role. A headline or summary is kept only
+    with real fact ids behind it and within its length; else the résumé uses the stock lines."""
+    t = {}
+    for key, most in (("headline", 90), ("summary", 420)):
+        x = out.get(key) or {}
+        text = " ".join(str(x.get("text", "")).split())
+        if facts.tailored_ok({**x, "text": text}, valid) and len(text) <= most:
+            t[key] = {"text": text, "fact_ids": list(x["fact_ids"])}
+    sal = " ".join(str(out.get("salutation", "")).split())
+    if re.fullmatch(r"Dear [^<>\n]{2,60},?", sal):
+        t["salutation"] = sal
+    return t
+
+
+def shown(tailored):
+    """{"headline": text, "summary": text} for the renderer."""
+    return {k: v["text"] for k, v in (tailored or {}).items() if isinstance(v, dict)}
+
+
+def letter_extras(tailored):
+    t = tailored or {}
+    return {"salutation": t.get("salutation"), "headline": (t.get("headline") or {}).get("text")}
+
+
+def fit_one_page(fx, ids, name, hint, one_page=True, tries=8, tailored=None):
     """Render the résumé; when it runs past one page, leave out the last chosen bullets until it fits.
     -> (path, ids used, bullets left out)."""
-    path = facts.render(fx, ids, name, hint)
+    path = facts.render(fx, ids, name, hint, tailored)
     trimmed = 0
     while one_page and path.suffix == ".pdf" and facts.pages(path) > 1 and trimmed < tries:
         bullets = [i for i in ids if fx["by_id"][i].get("kind") == "bullet"]
         if not bullets:
             break
-        ids = [i for i in ids if i != bullets[-1]]
+        extra = [i for i in bullets if fx["by_id"].get(fx["by_id"][i].get("parent"), {}).get("extra")]
+        ids = [i for i in ids if i != (extra or bullets)[-1]]   # extra sections (essays) go first
         trimmed += 1
-        path = facts.render(fx, ids, name, hint)
+        path = facts.render(fx, ids, name, hint, tailored)
     return path, ids, trimmed
+
+
+NOT_A_QUESTION = re.compile(r"passw|clear text|search field|resumator|captcha|honeypot|xml|-value$", re.I)
+
+
+def not_a_question(field):
+    """Form fields the person should never be asked about: passwords, search boxes and hidden parser fields
+    (a name with no space, like "resumator-resumetext-value"). Passwords are set by the person on the form itself."""
+    f = str(field or "").strip()
+    return bool(NOT_A_QUESTION.search(f) or re.fullmatch(r"[a-z0-9_\-\[\]\.]+", f) and ("-" in f or "_" in f))
 
 
 def _reusable(field):
     """Answers that are the same for every application are asked once."""
-    return bool(re.search(r"salary|compensation|notice|start date|visa|sponsor|relocat|work authori|pronoun|linkedin|website|portfolio", field, re.I))
+    return bool(re.search(r"salary|compensation|notice|start date|visa|sponsor|relocat|work authori|pronoun|linkedin|website|portfolio"
+                          r"|address|city|state|province|postal|zip|country|phone", field, re.I))
 
 
 def update_letter(con, job_id, text):
     """Save the candidate's edited cover letter and re-render its PDF. Paragraphs are separated by blank lines.
     A paragraph left unchanged keeps its fact ids; a changed one is marked as edited."""
-    row = con.execute("SELECT p.cover_letter, j.title, j.company FROM packets p JOIN jobs j ON j.id=p.job_id WHERE p.job_id=?",
+    row = con.execute("SELECT p.cover_letter, p.tailored, j.title, j.company FROM packets p JOIN jobs j ON j.id=p.job_id WHERE p.job_id=?",
                       (job_id,)).fetchone()
     if not row:
         raise KeyError(job_id)
@@ -293,7 +333,8 @@ def update_letter(con, job_id, text):
            else {"text": p, "fact_ids": [], "edited": True, "pdf": True, "kept": True} for p in paras]   # "kept": the letter is theirs now
     fx = facts.load()
     job = {"company": row["company"]}
-    path = facts.render_letter(fx, paras, row["company"], row["title"], f"{file_base(fx, job, job_id)}-Cover-letter")
+    path = facts.render_letter(fx, paras, row["company"], row["title"], f"{file_base(fx, job, job_id)}-Cover-letter",
+                               **letter_extras(json.loads(row["tailored"] or "{}")))
     con.execute("UPDATE packets SET cover_letter=?, letter_path=? WHERE job_id=?", (json.dumps(new), str(path), job_id))
     con.commit()
     return path

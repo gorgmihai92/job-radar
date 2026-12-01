@@ -51,7 +51,8 @@ def connect(path=None):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")      # pages read while a search or a packet build writes
     con.executescript(SCHEMA)
-    added = {"packets": [("letter_path", "TEXT"), ("resume_pages", "INTEGER")],   # 26 Nov 2026
+    added = {"packets": [("letter_path", "TEXT"), ("resume_pages", "INTEGER"),   # 26 Nov 2026
+                         ("tailored", "TEXT")],                                # headline, summary, salutation: 1 Dec 2026
              "jobs": [("applied_at", "REAL"), ("follow_up_at", "REAL"),     # the apply tracker, 26 Nov 2026
                       ("stage", "TEXT"), ("notes", "TEXT"), ("closed_at", "REAL"),
                       ("closed_from", "TEXT"), ("prev_status", "TEXT"), ("level", "TEXT")]}

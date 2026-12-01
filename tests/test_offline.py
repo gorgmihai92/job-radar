@@ -117,7 +117,7 @@ def test_pipeline():
     assert app.period_start("day", noon) == app.dt.datetime(2026, 11, 29).timestamp()
     assert app.period_start("week", noon) == app.dt.datetime(2026, 11, 22, 12, 30).timestamp() and app.period_start("all", noon) == 0
     con.execute("UPDATE jobs SET first_seen=? WHERE id=?", (noon.timestamp() - 40 * 86400, j["id"]))
-    assert ">0</td></tr>" in app.v_report(con, {"p": ["month"]}).split("Funnel")[1].split("</table>")[0]   # old job out of 30 days
+    assert "<td class=n>0</td><td class='n m'></td></tr>" in app.v_report(con, {"p": ["month"]}).split("id=funnel")[1].split("</table>")[0]   # old job out of 30 days
     assert app.v_job(con, j["id"]) and "tester" in app.v_radar(con, {})
     fp = packet.FormParser()
     fp.feed('<label for=a>Why us? *</label><input id=a name=q1><label>Salary</label><input name=s>')
@@ -203,7 +203,7 @@ def test_letter_edit():
     cl = json.loads(con.execute("SELECT cover_letter FROM packets").fetchone()[0])
     assert cl[0] == {"text": "Keep me.", "fact_ids": ["acme-ds"], "pdf": True, "kept": True} and cl[1]["edited"] and Path(path).exists(), cl
     page = app.v_job(con, "j1")
-    assert "Save and update PDF" in page and "your words" in page
+    assert "Save and update the PDF" in page and "your own words" in page
     card = app.card(con.execute("SELECT * FROM jobs").fetchone(), {})
     assert "don&#x27;t like the project" in card or "don't like the project" in card
     print("letter edit check passed")
@@ -1020,6 +1020,112 @@ def test_worldwide_remote():
     assert "United States" in w["rules"]["remote_blocked_if_only"] and w["rules"]["remote_blocked_if_only"] == e["rules"]["remote_blocked_if_only"]
     assert "worldwide" in w["rules"]["allow_locations"] and "sweden" in w["rules"]["allow_locations"]
     print("worldwide remote check passed")
+
+
+def test_places_and_sections():
+    cfg = P.config()                                         # the tester allows Denmark, not the US
+    job = {"title": "Product Designer", "company": "x", "remote": False}
+    assert pipeline.place_text("Solna, SE (In-Person)").endswith("| sweden")
+    assert pipeline.place_text("San Francisco, CA") == "san francisco, ca"          # CA is California, not Canada
+    assert pipeline.rule_check(cfg, {**job, "location": "Aarhus, DK (In-Person)"}) is None
+    assert pipeline.rule_check(cfg, {**job, "location": "Aarhus, Danmark"}) is None  # the country in its own language
+    assert pipeline.rule_check(cfg, {**job, "location": "Austin, TX"}) == "location"
+    fx = {"person": {"name": "T"}, "variants": {}, "fact": [
+        {"id": "r", "kind": "role", "title": "Designer", "org": "A", "start": "2020", "end": "2021"},
+        {"id": "b", "kind": "bullet", "parent": "r", "text": "Did a thing."},
+        {"id": "s-res", "kind": "role", "family": "section", "title": "Research", "org": ""},
+        {"id": "p1", "kind": "bullet", "parent": "s-res", "text": "A thesis."},
+        {"id": "s-empty", "kind": "role", "family": "section", "title": "Projects", "org": ""},
+        {"id": "s-ess", "kind": "role", "family": "section", "title": "Selected essays", "org": "A blog", "extra": True},
+        {"id": "e1", "kind": "bullet", "parent": "s-ess", "text": "An essay."},
+        {"id": "l", "kind": "language", "text": "English"}]}
+    fx["by_id"] = {f["id"]: f for f in fx["fact"]}
+    h = facts.render_html(fx, [f["id"] for f in fx["fact"]])
+    assert h.index("<h2>Experience</h2>") < h.index("<h2>Research</h2>") < h.index("<h2>Languages</h2>") < h.index("<h2>Selected essays</h2>")
+    assert "Projects" not in h and "<b>Research</b>" not in h                       # empty sections and no section as a job
+    assert "(not a job" in facts.facts_text(fx) and "Section: Research" in facts.profile_text(fx)
+
+
+def test_place_codes_and_section_fixes():
+    cases = {"Canada, NL (Remote)": [], "Remote, USA (PT)": [], "USA (PT) (Remote)": [], "Berlin, BE, Germany": [],
+             "Vitória, ES, Brazil": [], "Solna, SE - Hybrid": ["sweden"], "Solna, SE • Hybrid": ["sweden"],
+             "SE - Solna": ["sweden"], "Solna, SE.": ["sweden"], "Solna, SE +2 more": ["sweden"], " SE": ["sweden"],
+             "Solna, SE and Oslo, NO": ["sweden", "norway"], "SE-123 45 Stockholm": [], "Remote - EU": [],
+             "Remote (IS team)": [], "San Francisco, CA": [], "Toronto, ON, CA": [], "Remote, EU / IT": [],
+             "HR, Remote": [], "Credit Suisse HQ": [], "București, România": ["romania"],
+             "Praha, CZ": ["czechia", "czech republic"], "Stockholm, SE, Copenhagen, DK (Hybrid)": ["sweden", "denmark"],
+             "SE, DK, NO": ["sweden", "denmark", "norway"], "Solna 171 54 SE (In-Person)": ["sweden"],
+             "Solna,\tSE": ["sweden"], "Remote, U.S. (PT)": [], "Solna, SE (Remote OK)": ["sweden"],
+             "Solna, SE +12 More": ["sweden"], "Oslo, Norway, NO": [], "Remote — NO relocation": []}
+    for loc, want in cases.items():
+        got = pipeline.place_text(loc)
+        assert got.startswith(loc.lower()) and got[len(loc):].split(" | ")[1:] == want, (loc, got)
+    assert pipeline.place_text("Solna, SE | Hybrid").endswith("hybrid | sweden")
+    cfg = P.config()                                         # the tester allows Denmark
+    job = {"title": "Product Designer", "company": "x", "location": "Remote", "remote": True,
+           "ext": {"place_is_residence": True, "place": "Aarhus, DK"}}
+    assert pipeline.rule_check(cfg, job) is None                                     # residence given as a code
+    assert pipeline.rule_check(cfg, {**job, "ext": {"place_is_residence": True, "place": "Austin, TX"}}) == "location"
+    fx = {"person": {"name": "T"}, "variants": {"full": {"tags": ["*"]}}, "fact": [
+        {"id": "s-pr", "kind": "role", "family": "section", "title": "Projects", "org": "KTH", "start": "2019"},
+        {"id": "p1", "kind": "bullet", "parent": "s-pr", "text": "Bike-share app."},
+        {"id": "s-blog", "kind": "role", "family": "section", "title": "", "org": "A blog"},
+        {"id": "b1", "kind": "bullet", "parent": "s-blog", "text": "An essay."},
+        {"id": "orph", "kind": "bullet", "parent": "gone", "text": "Lost."}]}
+    fx["by_id"] = {f["id"]: f for f in fx["fact"]}
+    ids = facts.select(fx, "full", ["p1", "s-pr", "p1", "orph", "b1"])
+    assert ids.count("p1") == 1 and "gone" not in ids                               # each fact once; no missing parent
+    h = facts.render_html(fx, ids + ["p1"])
+    assert h.count("<h2>Projects</h2>") == 1 and "KTH · 2019" in h                  # org · dates under the heading
+    assert "<h2>A blog</h2>" in h and "<h2></h2>" not in h                          # a section with no title
+    assert "Projects" not in facts.search_summary({**fx, "fact": fx["fact"]})
+    bare = {**fx, "fact": [{"id": "s-x", "kind": "role", "family": "section", "title": "", "org": ""}, fx["fact"][1]]}
+    bare["fact"][1] = {**fx["fact"][1], "parent": "s-x"}
+    bare["by_id"] = {f["id"]: f for f in bare["fact"]}
+    assert "<h2></h2>" not in facts.render_html(bare, ["s-x", "p1"])                # no title, no org: no empty heading
+
+
+def test_questions_and_follow_up():
+    assert packet.not_a_question("Password (4 instances, required)") and packet.not_a_question("resumator-resumetext-value")
+    assert packet.not_a_question("Clear text (search field)") and not packet.not_a_question("Address") and not packet.not_a_question("Notice period")
+    con = fresh_con()
+    con.execute("INSERT INTO jobs(id,company,title,status,applied_at) VALUES('a1','Acme','Designer','applied',1795670000)")
+    con.commit()
+    pipeline.track(con, "a1", follow_up_on="2026-12-10")
+    at = con.execute("SELECT follow_up_at FROM jobs WHERE id='a1'").fetchone()[0]
+    assert app.dt.datetime.fromtimestamp(at).strftime("%Y-%m-%d %H") == "2026-12-10 09"
+    pipeline.track(con, "a1", notes="spoke to Ana")                       # notes alone keep the date
+    assert con.execute("SELECT follow_up_at FROM jobs WHERE id='a1'").fetchone()[0] == at
+    pipeline.track(con, "a1", follow_up_on="")                            # empty: no reminder
+    assert con.execute("SELECT follow_up_at FROM jobs WHERE id='a1'").fetchone()[0] is None
+    page = app.v_saved(con, {})
+    assert "type=date" in page and "Each field saves when you leave it" in page
+
+
+def test_resume_layout_and_tailored_lines():
+    assert facts._entry("MA in Cognitive Science (Mind the Brain, 2024–2026), Faculty of Philosophy. Thesis: X") == \
+        ("MA in Cognitive Science (Mind the Brain)", "2024–2026", "Faculty of Philosophy. Thesis: X")
+    assert facts._entry("PhD in Philosophy (in progress, 2026–2030), A school")[:2] == ("PhD in Philosophy (in progress)", "2026–2030")
+    assert facts._entry("Romanian, English (C1)") is None                            # no years: shown as written
+    fx = {"person": {"name": "T", "headline": "Stock line", "photo": ""}, "variants": {"v": {"tags": ["core"]}}, "fact": [
+        {"id": "r", "kind": "role", "title": "Designer", "org": "A", "start": "2020", "end": "2021", "tags": ["core"]},
+        {"id": "b", "kind": "bullet", "parent": "r", "text": "Did a thing.", "tags": ["core"]},
+        {"id": "sum", "kind": "summary", "text": "Stock summary.", "tags": ["core"]},
+        {"id": "edu", "kind": "education", "text": "BSc in X (2012–2017), A school.", "tags": ["core"]}]}
+    fx["by_id"] = {f["id"]: f for f in fx["fact"]}
+    assert "edu" in facts.select(fx, "v", ["b"])                                     # education stays, whatever Claude picked
+    valid = set(fx["by_id"])
+    t = packet.tailor({"headline": {"text": "Designer · systems", "fact_ids": ["r"]},
+                       "summary": {"text": "Made up.", "fact_ids": ["nope"]}, "salutation": "Dear Ana Pop,"}, valid)
+    assert t["headline"]["text"] == "Designer · systems" and "summary" not in t and t["salutation"] == "Dear Ana Pop,"
+    assert packet.tailor({"salutation": "Hi <b>x</b>"}, valid) == {}                 # odd greetings fall back to the team
+    h = facts.render_html(fx, ["r", "b", "sum", "edu"], tailored=packet.shown(t))
+    assert "Designer · systems" in h and "Stock line" not in h and "Stock summary." in h and "<img" not in h
+    assert "<b>BSc in X</b></span><span class=d>2012–2017</span>" in h
+    letter = facts.render_letter_html(fx, ["Para."], "Acme", "Designer", **packet.letter_extras(t))
+    assert "Dear Ana Pop," in letter and "Application for Designer" in letter
+    assert "Dear Acme team," in facts.render_letter_html(fx, ["Para."], "Acme", "Designer")
+    assert "Pronouns: he/him" in facts.profile_text({**fx, "person": {**fx["person"], "pronouns": "he/him"}})
 
 
 if __name__ == "__main__":          # without pytest: every check, in file order

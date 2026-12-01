@@ -38,6 +38,10 @@ SETUP_CSS = """
 .steps{list-style:none;padding:0}.steps li{padding:4px 0}.fact{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
 .fact label{display:flex;gap:10px;align-items:baseline}.fact:has([name=remove]:checked) label span{text-decoration:line-through;color:var(--bad)}.fact .meta{margin:2px 0 0 26px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
 .fact .chip{white-space:nowrap}.fact .src{overflow-wrap:anywhere}.role{font-weight:600;margin-top:10px}
+.chip.warn{background:none;border:1px solid var(--warn);color:var(--warn)}.card>h3:first-child{margin-top:0}
+.q .gl{display:block;font-weight:600;margin-bottom:4px}#held .opts{margin:6px 0 0}#held .fact:has([data-a=remove]:checked)>span{text-decoration:line-through;color:var(--bad)}
+.rmbar{position:sticky;bottom:0;z-index:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;
+margin:12px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.rmbar .err{flex-basis:100%;margin:0}.rmbar .err:empty{display:none}
 """
 
 FORM_JS = """
@@ -103,68 +107,112 @@ poll();
 """
 
 REVIEW_JS = """
+const rvEsc = s => String(s).replace(/[<>&"]/g, c => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;'}[c]));
+const byVal = (sel, id) => [...document.querySelectorAll(sel)].filter(x => x.value === id);
+function rvNote(btn, text) { const s = btn.parentNode.querySelector('.saved'); if (s) s.textContent = text; }
+function heldChoices() {
+  const out = {ok: [], remove: []};
+  document.querySelectorAll('#held input[data-a]:checked').forEach(x => out[x.dataset.a].push(x.value));
+  return out;
+}
+async function rvPost(url, body, err) {
+  let r;
+  try { r = await fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); }
+  catch (_) { err.textContent = 'Job Radar is not running. Double-click setup.command again.'; return null; }
+  const out = await r.json().catch(() => ({error: 'Something went wrong in Job Radar (see its terminal window).'}));
+  if (!r.ok) { err.textContent = out.error || Object.values(out.errors || {}).join(' ') || 'Could not save.'; return null; }
+  return out;
+}
 async function confirmSetup(btn) {
-  const remove = [...document.querySelectorAll('[name=remove]:checked')].map(x => x.value);
-  if (remove.length && !confirm('Remove the ' + remove.length + ' ticked line(s) from your facts? Lines under a ticked role go too. Untick them to keep them.')) return;
+  const err = document.getElementById('err-setup'), label = btn.textContent; err.textContent = '';
+  const ch = heldChoices();
+  const remove = [...document.querySelectorAll('[name=remove]:checked')].map(x => x.value).concat(ch.remove), ok = ch.ok;
+  if (remove.length && !confirm('Remove the ' + remove.length + ' line(s) you marked from your facts? Lines under a removed role go too.')) return;
   const daily = document.getElementById('daily') && document.getElementById('daily').checked ? (document.getElementById('time').value || '08:00') : '';
   const background = !!(document.getElementById('bg') && document.getElementById('bg').checked);
   btn.disabled = true; btn.textContent = 'Saving…';
-  let r, out;
-  const ok = [...document.querySelectorAll('[name=ok]:checked')].map(x => x.value);
-  try { r = await fetch('/api/setup/confirm', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({remove, ok, daily, background})}); }
-  catch (_) { alert('Job Radar is not running. Double-click setup.command again.'); btn.disabled = false; btn.textContent = 'Looks right: open my radar'; return; }
-  out = await r.json().catch(() => ({error: 'Something went wrong in Job Radar (see its terminal window).'}));
-  if (!r.ok) { alert(out.error || 'Could not save'); btn.disabled = false; btn.textContent = 'Looks right: open my radar'; return; }
-  if (out.warnings && out.warnings.length) alert(out.warnings.join('\\n'));
+  const out = await rvPost('/api/setup/confirm', {remove, ok, daily, background}, err);
+  if (!out) { btn.disabled = false; btn.textContent = label; return; }
+  const warn = out.warnings && out.warnings.length ? '<p class="card gap">' + rvEsc(out.warnings.join(' ')) + '</p>' : '';
   if (out.restarting) {
-    document.querySelector('main').innerHTML = '<h1>Moving to the background…</h1><p>Your radar opens here in a few seconds. Keep the terminal window open until it says you can close it.</p>';
+    document.querySelector('main').innerHTML = '<h1>Moving to the background…</h1>' + warn + '<p>Your radar opens here in a few seconds. Keep the terminal window open until it says you can close it.</p>';
     const until = Date.now() + 45000;
     const wait = async () => {
-      try { const x = await fetch(out.url || '/', {cache: 'no-store'}); if (x.ok) { location.href = out.url || '/'; return; } } catch (_) {}
+      try { const x = await fetch(out.url || '/', {cache: 'no-store'}); if (x.ok) { if (!warn) location.href = out.url || '/'; else document.querySelector('main').insertAdjacentHTML('beforeend', '<p><a href="' + rvEsc(out.url || '/') + '">Open my radar</a></p>'); return; } } catch (_) {}
       if (Date.now() > until) { document.querySelector('main').innerHTML = '<h1>Your radar did not start</h1><p>Double-click setup.command in the Job Radar folder to open it.</p>'; return; }
       setTimeout(wait, 2000);
     };
     setTimeout(wait, 4000); return;
   }
+  if (warn) { document.querySelector('main').innerHTML = '<h1>Your radar is ready</h1>' + warn + '<p><a href="' + rvEsc(out.url || '/') + '">Open my radar</a></p>'; return; }
   location.href = out.url || '/';
 }
 async function startOver(btn) {
   if (!confirm('Delete this profile (your uploaded files, keys and the drafted facts) and start the setup again?')) return;
+  const err = document.getElementById('err-setup'); err.textContent = '';
   btn.disabled = true;
-  let r;
-  try { r = await fetch('/api/setup/discard', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'}); }
-  catch (_) { alert('Job Radar is not running. Double-click setup.command again.'); btn.disabled = false; return; }
-  const out = await r.json().catch(() => ({error: 'Something went wrong in Job Radar (see its terminal window).'}));
-  if (!r.ok) { alert(out.error || 'Could not start over'); btn.disabled = false; return; }
+  const out = await rvPost('/api/setup/discard', {}, err);
+  if (!out) { btn.disabled = false; return; }
   if (out.restarting) { document.querySelector('main').innerHTML = '<h1>Profile deleted</h1><p>Double-click setup.command to start the setup again.</p>'; return; }
   location.href = '/settings';
 }
-async function confirmLines(btn) {
-  const ok = [...document.querySelectorAll('[name=ok]:checked')].map(x => x.value);
-  if (!ok.length) { alert('Tick “this is right” on the lines that are true first.'); return; }
-  btn.disabled = true;
-  let r;
-  try { r = await fetch('/api/settings/facts/confirm', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({ok})}); }
-  catch (_) { alert('Job Radar is not running.'); btn.disabled = false; return; }
-  const out = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(out.error || 'Could not save'); btn.disabled = false; return; }
-  location.reload();
-}
 function ticked() {
-  const n = document.querySelectorAll('[name=remove]:checked').length, b = document.getElementById('rmbtn');
-  if (b) { b.disabled = !n; b.textContent = n ? 'Remove ' + n + ' ticked line' + (n > 1 ? 's' : '') : 'Remove ticked lines'; }
+  const n = document.querySelectorAll('[name=remove]:checked').length, b = document.getElementById('rmbtn'), c = document.getElementById('rmcount');
+  if (b) b.disabled = !n;
+  if (c) c.textContent = n ? n + (n === 1 ? ' line ticked' : ' lines ticked') : 'No lines ticked';
+}
+function confirmed(id) {                 // the line is used now: its row and its waiting badges go
+  byVal('#held input[data-a]', id).forEach(x => x.closest('.fact').remove());
+  byVal('input[name=remove]', id).forEach(x => x.closest('.fact').querySelectorAll('.chip.warn').forEach(c => c.remove()));
+  (KIDS[id] || []).forEach(k => byVal('input[name=remove]', k).forEach(x =>
+    x.closest('.fact').querySelectorAll('.chip.warn').forEach(c => { if (c.textContent.includes('the line above it is held')) c.remove(); })));
+}
+function dropFact(id) {                  // the line and every line under it are gone from the file
+  byVal('#held input[data-a]', id).forEach(x => x.closest('.fact').remove());
+  byVal('input[name=remove]', id).forEach(x => (x.closest('.role') || x.closest('.fact')).remove());
+  (KIDS[id] || []).forEach(dropFact);
+}
+function refreshFacts() {
+  const n = document.querySelectorAll('input[name=remove]').length, h = document.querySelectorAll('#held input[data-a=ok]').length;
+  document.querySelectorAll('.nfacts').forEach(x => x.textContent = n);
+  const words = h + (h === 1 ? ' fact waits' : ' facts wait') + ' for your OK';
+  const t = document.getElementById('held-n');
+  if (t) t.textContent = h ? words : 'No facts wait for your OK';
+  if (!h) ['held-why', 'held-btn'].forEach(i => { const x = document.getElementById(i); if (x) x.hidden = true; });
+  document.querySelectorAll('a[href="/settings#facts"]').forEach(a => {      // the notice under the navigation
+    if (a.closest('section')) return;
+    if (h) { a.textContent = words; return; }
+    const nx = a.nextSibling; if (nx && nx.nodeType === 3) nx.remove(); a.remove();
+  });
+  ticked();
+}
+async function answerHeld(btn) {
+  const err = document.getElementById('err-held'); err.textContent = ''; rvNote(btn, '');
+  const {ok, remove} = heldChoices();
+  if (!ok.length && !remove.length) { err.textContent = 'Choose “Right: use it” or “Wrong: remove it” on a line first.'; return; }
+  btn.disabled = true;
+  const done = [];
+  if (ok.length) {
+    if (!await rvPost('/api/settings/facts/confirm', {ok}, err)) { btn.disabled = false; return; }
+    ok.forEach(confirmed); done.push(ok.length + ' now used');
+  }
+  if (remove.length) {
+    const out = await rvPost('/api/settings/facts/remove', {remove}, err);
+    if (!out) { btn.disabled = false; refreshFacts(); return; }
+    remove.forEach(dropFact); done.push(out.removed + ' removed');
+  }
+  btn.disabled = false; refreshFacts(); rvNote(btn, 'Saved: ' + done.join(', ') + '.');
 }
 async function removeLines(btn) {
+  const err = document.getElementById('err-remove'); err.textContent = ''; rvNote(btn, '');
   const remove = [...document.querySelectorAll('[name=remove]:checked')].map(x => x.value);
-  if (!remove.length) { alert('Tick the lines to remove first.'); return; }
+  if (!remove.length) { err.textContent = 'Tick the lines to remove first.'; return; }
   if (!confirm('Remove ' + remove.length + ' line(s) from your facts? Lines under them go too.')) return;
   btn.disabled = true;
-  let r;
-  try { r = await fetch('/api/settings/facts/remove', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({remove})}); }
-  catch (_) { alert('Job Radar is not running.'); btn.disabled = false; return; }
-  const out = await r.json().catch(() => ({}));
-  if (!r.ok) { alert(out.error || 'Could not remove'); btn.disabled = false; return; }
-  location.reload();
+  const out = await rvPost('/api/settings/facts/remove', {remove}, err);
+  if (!out) { ticked(); return; }
+  remove.forEach(dropFact); refreshFacts();
+  rvNote(btn, 'Removed ' + out.removed + (out.removed === 1 ? ' line.' : ' lines.'));
 }
 """
 
@@ -177,7 +225,7 @@ except what is sent to Claude (Anthropic) to read your CV and score jobs, and to
 
 def _q(name, label, hint="", field="", target=None):
     return (f"<div class=q><label class=t for={target or name}>{label}</label>{f'<span class=m>{hint}</span>' if hint else ''}"
-            f"{field}<span class=err id=err-{name}></span></div>")
+            f"{field}<span class=err id=err-{name} role=alert></span></div>")
 
 
 def form_page():
@@ -217,7 +265,7 @@ def form_page():
             _q("shared_computer", "Other people log in to this computer",
                "Tick it, and your page will open only through your private link (setup.command opens it for you).",
                "<label><input type=checkbox id=shared_computer name=shared_computer> Yes, it is shared</label>"),
-            "<span class=err id=err-_></span>",
+            "<span class=err id=err-_ role=alert></span>",
             "<div class=acts><button class=p onclick='submitSetup(this)'>Build my profile</button></div></form>",
             f"<script>const MAX_TOTAL = {MAX_TOTAL};{FORM_JS}</script>"]
     return "".join(body)
@@ -306,9 +354,9 @@ def review_page(p, manage=False):
         why = held.get(f["id"], "")
         badge = ""
         if why == "marked to confirm":
-            badge = "<span class='chip gap'>waiting for your OK (at the top)</span>"
+            badge = "<span class='chip warn'>waits for your OK (at the top)</span>"
         elif why:
-            badge = f"<span class='chip gap'>not used: {e(why)}</span>"
+            badge = f"<span class='chip warn'>not used: {e(why)}</span>"
         return (f"<div class=fact><label title='Tick to remove this line'><input type=checkbox name=remove value='{e(f['id'])}' onchange='ticked()'>"
                 f"<span>{e(label or f.get('text', ''))}</span></label>"
                 f"<div class=meta>{badge}<span class='m src'>Source: {e(f.get('source', '') or 'none')}</span></div></div>")
@@ -317,76 +365,98 @@ def review_page(p, manage=False):
         return line(f, label) + "".join(line(c) for c in children.get(f["id"], []))
 
     out = [("<h2>Your facts</h2>" if manage else "<h1>Check your profile</h1>") +
-           "<p>Every line below comes from your documents, with where it was found. Résumés and letters use only these. "
-           "Tick any line that is wrong to remove it.</p>"
+           "<p>Every line below comes from your documents, with where it was found. Résumés and letters use only these.</p>"
            f"<details><summary class=m>Edit the file yourself</summary><p class=m>It is <code>{e(str(p.facts_path))}</code>. "
            "Add a line only with a source you could show an employer.</p></details>"]
-    n_hold = sum(1 for w in held.values() if w == "marked to confirm")
     by_id = {f["id"]: f for f in facts if f.get("id")}
 
     def words(f):
         return ", ".join(x for x in (f.get("title"), f.get("org")) if x) if f.get("kind") == "role" else f.get("text", "")
     if held:
-        waiting = "".join(f"<label class=fact style='display:flex;gap:10px'><input type=checkbox name=ok value='{e(i)}'>"
-                          f"<span>{e(words(by_id[i]))} <span class=m>· {e(by_id[i].get('source', ''))}</span></span></label>"
-                          for i, w in held.items() if w == "marked to confirm" and i in by_id)
-        out.append(f"<div class='card gap' id=held><b>{len(held)} line{'s' if len(held) != 1 else ''} not used yet</b><p class=m>"
-                   + (f"Your documents disagree on {'these' if n_hold != 1 else 'this'}, so résumés, letters and scoring leave "
-                      f"{'them' if n_hold != 1 else 'it'} out. Tick the ones that are right. " if n_hold else "")
-                   + ("Lines with no source or with [TODO] stay out until the file gives them a source." if len(held) > n_hold else "") + "</p>"
-                   + waiting + ("<div class=acts><button class=p onclick='confirmLines(this)'>Save: these are right</button></div>"
-                                if n_hold and manage else "") + "</div>")
+        rows = [(i, by_id[i]) for i, w in held.items() if w == "marked to confirm" and i in by_id]
+        waiting = "".join(
+            f"<div class=fact role=radiogroup aria-labelledby=hl{n}><span id=hl{n}>{e(words(f))} <span class=m>· {e(f.get('source', ''))}</span></span>"
+            f"<div class=opts><label><input type=radio name=h{n} value='{e(i)}' data-a=ok> Right: use it</label>"
+            f"<label><input type=radio name=h{n} value='{e(i)}' data-a=remove> Wrong: remove it</label></div></div>"
+            for n, (i, f) in enumerate(rows))
+        others = len(held) - len(rows)
+        box = []
+        if rows:
+            box.append(f"<h3 id=held-n>{len(rows)} fact{'s wait' if len(rows) != 1 else ' waits'} for your OK</h3>"
+                       f"<p class=m id=held-why>Your documents disagree on {'these' if len(rows) != 1 else 'this'}, so résumés, letters and "
+                       f"scoring leave {'them' if len(rows) != 1 else 'it'} out until you answer. Removing a line also removes the lines under it."
+                       + ("" if manage else " Your answers are saved with the button at the bottom of the page.") + "</p>" + waiting)
+            if manage:
+                box.append("<div class=acts><button class=p id=held-btn onclick='answerHeld(this)'>Save my answers</button>"
+                           "<span class='m saved' role=status></span></div><span class=err id=err-held role=alert></span>")
+        if others:
+            why = ("lines with no source, with [TODO], or under a held line stay out until the file gives them a source. "
+                   "The full list shows why for each.")
+            box.append(f"<p class=m>{others} other line{'s are' if others != 1 else ' is'} not used yet: {why}</p>" if rows else
+                       f"<h3>{others} line{'s' if others != 1 else ''} not used yet</h3><p class=m>{why[0].upper() + why[1:]}</p>")
+        out.append("<div class='card gap' id=held>" + "".join(box) + "</div>")
     fold = len(out)                    # Settings: the full list is folded under the lines that need you
-    out.append("<p class=m>The box before a line <b>removes</b> it. Ticked lines are struck through.</p>")
+    out.append("<p class=m>Tick any line that is wrong to remove it. Ticked lines are struck through.</p>")
     todo, changed = _header_lists(text)
     if todo:
-        out.append("<div class='card gap'><b>To confirm</b><p class=m>Your documents disagree here, or something could not be checked. "
+        out.append("<div class='card gap'><h3>To confirm</h3><p class=m>Your documents disagree here, or something could not be checked. "
                    "The file uses one value; read these against your CV.</p><ul>"
                    + "".join(f"<li>{e(t)}</li>" for t in _with_texts(todo, fx, draft)) + "</ul></div>")
     if changed:
-        out.append("<div class=card><b>Changed or removed by the check</b><p class=m>The independent check compared every line with your "
+        out.append("<div class=card><h3>Changed or removed by the check</h3><p class=m>The independent check compared every line with your "
                    "documents and changed these. Compare them with your CV.</p><ul>"
                    + "".join(f"<li>{e(t)}</li>" for t in _with_texts(changed, fx, draft)) + "</ul></div>")
     contact = " · ".join(e(x) for x in [per.get("email", ""), per.get("phone", "")] + per.get("links", []) if x)
     out.append(f"<div class=card><b>{e(per.get('name', ''))}</b> <span class=m>{e(per.get('headline', ''))}</span>"
                f"<p class=m>{contact}<br>{e(per.get('work_preference', ''))} Work rights: {e(per.get('work_rights', ''))}</p></div>")
-    out.append("<div class=card><b>Experience</b>")
-    for r in [f for f in facts if f.get("kind") == "role"]:
+    def role_block(r):
         dates = "–".join(x for x in (r.get("start", ""), r.get("end", "")) if x)
         head = ", ".join(x for x in (r.get("title", ""), r.get("org", "")) if x) + (f" ({dates})" if dates else "")
+        if facts_mod.is_section(r) and r.get("extra"):
+            head += " (extra, at the end of the résumé)"
         out.append(f"<div class=role>{line(r, head)}</div>" + "".join(line(c) for c in children.get(r["id"], [])))
-    out.append("<p class=m>Removing a line also removes the lines under it.</p></div>")
+    for title, rs in (("Experience", [f for f in facts if f.get("kind") == "role" and not facts_mod.is_section(f)]),
+                      ("Sections (research, tools, projects…)", [f for f in facts if facts_mod.is_section(f)])):
+        if rs:          # sections are not jobs: their own card, as on the résumé
+            out.append(f"<div class=card><h3>{title}</h3>")
+            for r in rs:
+                role_block(r)
+            out.append("<p class=m>Removing a line also removes the lines under it.</p></div>")
     for title, kind in (("Summaries", "summary"), ("Education", "education"), ("Courses", "course"), ("Mentoring", "mentoring"),
                         ("Skills", "skill"), ("Languages", "language"), ("Awards", "award"), ("Your answers (not printed on the résumé)", "answer")):
         fs = [f for f in facts if f.get("kind") == kind and not f.get("parent")]
         if fs:
-            out.append(f"<div class=card><b>{title}</b>" + "".join(with_children(f) for f in fs) + "</div>")
+            out.append(f"<div class=card><h3>{title}</h3>" + "".join(with_children(f) for f in fs) + "</div>")
     rest = [f for f in facts if f["id"] not in shown]
     if rest:
-        out.append("<div class=card><b>Other lines</b>" + "".join(line(f) for f in rest) + "</div>")
+        out.append("<div class=card><h3>Other lines</h3>" + "".join(line(f) for f in rest) + "</div>")
+    kids = json.dumps({k: [c["id"] for c in v] for k, v in children.items()}).replace("</", "<\\/")
+    script = f"<script>const KIDS = {kids};{REVIEW_JS}</script>"
     if manage:
-        out.append("<div class=acts><button class=d id=rmbtn onclick='removeLines(this)' disabled>Remove ticked lines</button></div>")
-        out = (out[:fold] + [f"<details><summary>All {len(facts)} facts, with where each was found</summary>"] + out[fold:]
-               + ["</details><p class=m>To add or correct facts from new documents, ask Claude (see Your profile above).</p>",
-                  f"<script>{REVIEW_JS}</script>"])
+        out.append("<div class=rmbar><span id=rmcount class=m aria-live=polite>No lines ticked</span>"
+                   "<button class=d id=rmbtn onclick='removeLines(this)' disabled>Remove ticked lines</button>"
+                   "<span class='m saved' role=status></span><span class=err id=err-remove role=alert></span></div>")
+        out = (out[:fold] + [f"<details><summary>All <span class=nfacts>{len(facts)}</span> facts, with where each was found</summary>"]
+               + out[fold:] + ["</details><p class=m>To add or correct facts from new documents, ask Claude (see Your profile above).</p>",
+                               script])
         return "".join(out)
     lanes = cfg.get("lanes", [])
-    out.append("<div class=card><b>Your lanes</b><p class=m>The kinds of work the search looks for, with how strong your evidence is (0-10). "
+    out.append("<div class=card><h3>Your lanes</h3><p class=m>The kinds of work the search looks for, with how strong your evidence is (0-10). "
                "Adjust them any time on the Lanes page; saving and dismissing jobs also moves them.</p><ul>"
                + "".join(f"<li>{e(l['name'])} <span class=chip>{l['weight']:g}</span> <span class=m>{e(l['description'])}</span></li>" for l in lanes)
                + "</ul></div>")
     opts = ""
     if PREVIEW:
-        opts = ("<div class=card><b>Keep it running</b><p class=m>Preview: in a real setup, here they choose a daily search time "
+        opts = ("<div class=card><h3>Keep it running</h3><p class=m>Preview: in a real setup, here they choose a daily search time "
                 "and whether the page keeps running in the background. After confirming, their first search starts at once.</p></div>")
     elif sys.platform == "darwin":
-        opts = ("<div class=card><b>Keep it running</b>"
+        opts = ("<div class=card><h3>Keep it running</h3>"
                 "<p><label><input type=checkbox id=daily checked> Search for new jobs every day at "
                 "<input type=time id=time value='08:00'></label></p>"
                 "<p><label><input type=checkbox id=bg checked> Keep this page running in the background (it starts when you log in)</label></p></div>")
-    out.append(opts + "<div class=acts><button class=p onclick='confirmSetup(this)'>Looks right: open my radar</button>"
-               "<button onclick='startOver(this)'>Start over</button></div>"
-               f"<script>{REVIEW_JS}</script>")
+    out.append(opts + "<span class=err id=err-setup role=alert></span>"
+               "<div class=acts><button class=p onclick='confirmSetup(this)'>Looks right: open my radar</button>"
+               "<button onclick='startOver(this)'>Start over</button></div>" + script)
     return "".join(out)
 
 

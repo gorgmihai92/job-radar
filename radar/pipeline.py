@@ -47,6 +47,81 @@ def company_key(name):
     return " ".join(words)
 
 
+# Places written as a country code ("Solna, SE") or in the country's own language ("Västerås, Sverige") also get the
+# English name, so the location rules can match them (30 Nov 2026: Swedish jobs were dropped as "location").
+# Left out: codes that are also US states ("CA", "DE", "IN"), and "IT", "HR", "SK" (IT and HR teams, Saskatchewan).
+COUNTRY_CODES = {"SE": ["sweden"], "DK": ["denmark"], "NO": ["norway"], "FI": ["finland"], "IS": ["iceland"],
+                 "RO": ["romania"], "NL": ["netherlands"], "BE": ["belgium"], "AT": ["austria"], "CH": ["switzerland"],
+                 "PL": ["poland"], "PT": ["portugal"], "ES": ["spain"], "FR": ["france"], "IE": ["ireland"], "EE": ["estonia"],
+                 "LV": ["latvia"], "LT": ["lithuania"], "CZ": ["czechia", "czech republic"], "GR": ["greece"],
+                 "SI": ["slovenia"], "BG": ["bulgaria"], "HU": ["hungary"], "LU": ["luxembourg"],
+                 "UK": ["united kingdom"], "GB": ["united kingdom"]}
+LOCAL_NAMES = {"sverige": "sweden", "danmark": "denmark", "norge": "norway", "noreg": "norway", "suomi": "finland",
+               "ísland": "iceland", "românia": "romania", "deutschland": "germany", "österreich": "austria",
+               "schweiz": "switzerland", "nederland": "netherlands", "belgië": "belgium", "belgique": "belgium",
+               "españa": "spain", "italia": "italy", "polska": "poland", "česko": ["czechia", "czech republic"],
+               "česká republika": ["czechia", "czech republic"],
+               "magyarország": "hungary", "eesti": "estonia", "lietuva": "lithuania", "latvija": "latvia",
+               "hrvatska": "croatia", "slovensko": "slovakia", "slovenija": "slovenia", "éire": "ireland"}
+WORK_MODES = {"remote", "hybrid", "in-person", "in person", "onsite", "on-site", "on site", "office", "fully remote"}
+_country_names = None
+
+
+def _countries():
+    """Lower-case country names and short forms: a place that names one does not also get a country from its code."""
+    global _country_names
+    if _country_names is None:
+        from . import onboard
+        _country_names = ({c.lower() for c in onboard.COUNTRIES} | {c.lower() for c in onboard.NON_EUROPE}
+                          | {"us", "usa", "uk", "u.s", "u.s.a", "united states of america"}
+                          | {n for v in COUNTRY_CODES.values() for n in v}
+                          | set(LOCAL_NAMES))
+    return _country_names
+
+
+def _is_code(t):
+    return re.fullmatch(r"[A-Z]{2}", t) is not None
+
+
+def _names_country(t):
+    low = t.lower()
+    return any(_word(c, low) for c in _countries())
+
+
+def place_text(location):
+    """The location in lower case, plus the English names of the countries it gives as a code or in their own language.
+    A code counts only as the last (or first) part of its place ("Solna, SE - Hybrid", "SE - Solna"), and not when the
+    place already names a country ("Canada, NL", "Berlin, BE, Germany"). "(PT)" is read as a time zone, not Portugal."""
+    loc = location or ""
+    extra = []
+    text = re.sub(r"\(\s*[A-Z]{2}\s*\)", " ", loc)
+    for place in re.split(r"[;|/\n]|\s+(?:and|or)\s+", text):
+        place = re.sub(r"\+\s*\d+\s*more\b", "", place, flags=re.I)
+        parts = []
+        for t in re.split(r"[,()\[\]•·+]|\s+[-–—]\s+", place):
+            t = t.strip().strip(".").strip()
+            if not t or any(_word(w, t.lower()) for w in WORK_MODES):    # "Hybrid", "Remote OK", "Hybrid work"
+                continue
+            m = re.fullmatch(r"(.*\d)\s+([A-Z]{2})", t)                    # "Solna 171 54 SE": the code after a postcode
+            parts += [m.group(1), m.group(2)] if m else [t]
+        if not parts:
+            continue
+        if all(_is_code(t) for t in parts):                                 # "SE, DK, NO": each code is a place
+            groups = [[t] for t in parts]
+        elif len(parts) >= 4 and len(parts) % 2 == 0 and all(_is_code(parts[i]) != (i % 2 == 0) for i in range(len(parts))):
+            groups = [parts[i:i + 2] for i in range(0, len(parts), 2)]      # "Aarhus, DK, Berlin, DE": city, code pairs
+        else:
+            groups = [parts]
+        for g in groups:
+            code = g[-1] if _is_code(g[-1]) else (g[0] if len(g) > 1 and _is_code(g[0]) else None)
+            if code in COUNTRY_CODES and not any(_names_country(t) for t in g if t != code):
+                extra += COUNTRY_CODES[code]
+    for local, en in LOCAL_NAMES.items():
+        if _word(local, loc.lower()):
+            extra += en if isinstance(en, list) else [en]
+    return loc.lower() + ("".join(f" | {x}" for x in dict.fromkeys(extra)) if extra else "")
+
+
 REGION_WORDS = ("europe", "emea", "worldwide", "anywhere", "global", "eu")
 JUNIOR_WORDS = {"junior", "jr", "graduate", "trainee", "apprentice", "entry level", "entry-level", "associate"}
 JUNIOR_LEVELS = {"junior / associate", "entry-level", "entry level", "junior", "associate"}
@@ -127,7 +202,7 @@ def rule_check(cfg, j, now=None):
     """Return a reason string if the job breaks a hard rule, else None."""
     r = cfg["rules"]
     title = (j["title"] or "").lower()
-    loc = (j["location"] or "").lower()
+    loc = place_text(j["location"])
     hit = [w for w in r["exclude_title_words"] if _word(w, title)]
     if hit and r.get("junior_ok_for") and any(_word(w, title) for w in r["junior_ok_for"]):
         hit = [w for w in hit if w.lower() not in JUNIOR_WORDS]       # "Junior UX Researcher" passes; "Junior Designer" does not
@@ -164,7 +239,7 @@ def rule_check(cfg, j, now=None):
         if not any(c in allow or any(_word(a, c) for a in allow if a != "remote") for c in cs):
             return "location"
     if j.get("remote") and ext.get("place_is_residence") and str(ext.get("place") or "").strip():
-        place = str(ext["place"]).lower()
+        place = place_text(str(ext["place"]))
         if not (any(_word(w, place) for w in REGION_WORDS) or any(_word(a, place) for a in allow if a != "remote")):
             return "location"
     if not ((r["remote_ok"] and j.get("remote")) or any(_word(a, loc) for a in r["allow_locations"])):
@@ -581,8 +656,9 @@ FOLLOW_UP_DAYS = 10
 STAGES = ["applied", "interviewing", "offer", "rejected", "no reply", "withdrew"]
 
 
-def track(con, job_id_, stage=None, notes=None, follow_up_days=None):
-    """After applying: the stage, your notes, and when to follow up (0 days = no follow-up)."""
+def track(con, job_id_, stage=None, notes=None, follow_up_days=None, follow_up_on=None):
+    """After applying: the stage, your notes, and when to follow up (0 days = no follow-up; follow_up_on is a date,
+    "YYYY-MM-DD", or "" for none)."""
     if not con.execute("SELECT 1 FROM jobs WHERE id=? AND status='applied'", (job_id_,)).fetchone():
         raise KeyError(job_id_)
     if stage is not None:
@@ -596,6 +672,10 @@ def track(con, job_id_, stage=None, notes=None, follow_up_days=None):
     if follow_up_days is not None:
         d = max(0.0, min(365.0, float(follow_up_days)))
         con.execute("UPDATE jobs SET follow_up_at=? WHERE id=?", (time.time() + d * 86400 if d > 0 else None, job_id_))
+    if follow_up_on is not None:
+        on = str(follow_up_on).strip()
+        at = dt.datetime.strptime(on, "%Y-%m-%d").replace(hour=9).timestamp() if on else None   # 09:00 that day, local time
+        con.execute("UPDATE jobs SET follow_up_at=? WHERE id=?", (at, job_id_))
     con.commit()
 
 

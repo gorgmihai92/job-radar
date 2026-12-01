@@ -6,7 +6,6 @@ with small in-memory text edits that are validated before one write, so comments
 """
 import html
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -322,7 +321,8 @@ def save_keys(p, body):
         return 400, {"errors": {"keys": "Paste a key to replace it first."}}
     p.update_env(updates)
     p.load_env()
-    return 200, {"ok": True}
+    env = p.read_env()                             # what Keys and Search show now: the last 4 letters, or "" when not set
+    return 200, {"ok": True, "keys": {k: (env.get(k) or "")[-4:] for k in ("ANTHROPIC_API_KEY", "TREG_TOKEN")}}
 
 
 # ---- search, background page ---------------------------------------------------------------------
@@ -509,10 +509,33 @@ def delete_profile(p):
 
 SETTINGS_JS = """
 const S = (id) => document.getElementById(id);
-async function call(url, body, btn, section, okText) {
-  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
-  document.querySelectorAll('.err').forEach(x => x.textContent = '');
-  const fail = (msg) => { const el = S('err-' + section); if (el) { el.textContent = msg; el.scrollIntoView({block: 'center'}); } else alert(msg); };
+let leaving = false;                     // set when this page reloads or moves on purpose, after asking
+function stChanged(box) {                // fields in this section that differ from what was last saved
+  return [...box.querySelectorAll('input,textarea,select')].some(x =>
+    x.tagName === 'SELECT' ? [...x.options].some(o => o.selected !== o.defaultSelected)
+      : (x.type === 'checkbox' || x.type === 'radio') ? x.checked !== x.defaultChecked : x.value !== x.defaultValue);
+}
+function stKeep(box) {                   // what is on screen is now what is saved
+  box.querySelectorAll('input,textarea,select').forEach(x => {
+    if (x.tagName === 'SELECT') [...x.options].forEach(o => o.defaultSelected = o.selected);
+    else if (x.type === 'checkbox' || x.type === 'radio') x.defaultChecked = x.checked;
+    else if (x.type !== 'file' && x.type !== 'password') x.defaultValue = x.value;
+  });
+}
+function stNote(btn, text) { const s = btn.parentNode.querySelector('.saved'); if (s) s.textContent = text; }
+function stGuard(box, what) {            // before a reload: other sections' unsaved edits would be lost
+  const others = [...document.querySelectorAll('section.card')].filter(s => s !== box && stChanged(s))
+    .map(s => '“' + s.querySelector('h2').textContent + '”');
+  return !others.length || confirm(what + ' reloads this page, and your unsaved changes in ' + others.join(', ') +
+    ' would be lost. Go on without them?');
+}
+addEventListener('input', ev => { const s = ev.target.closest && ev.target.closest('section'); if (s) s.querySelectorAll('.saved').forEach(x => x.textContent = ''); });
+addEventListener('beforeunload', ev => { if (!leaving && [...document.querySelectorAll('section.card')].some(stChanged)) { ev.preventDefault(); ev.returnValue = ''; } });
+async function call(url, body, btn, section) {
+  const box = btn.closest('section') || document, label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Saving…'; stNote(btn, '');
+  box.querySelectorAll('.err').forEach(x => x.textContent = '');
+  const fail = (msg) => { const el = S('err-' + section); if (el) { el.textContent = msg; el.scrollIntoView({block: 'center'}); } else if (typeof say === 'function') say(msg, 'bad'); };
   let r;
   try { r = await fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); }
   catch (_) { fail('Job Radar is not running. Double-click setup.command again.'); btn.disabled = false; btn.textContent = label; return null; }
@@ -525,9 +548,8 @@ async function call(url, body, btn, section, okText) {
     if (!shown) fail(Object.values(errs).join(' ')); else shown.scrollIntoView({block: 'center'});
     return null;
   }
-  if (out.warnings && out.warnings.length) alert(out.warnings.join('\\n'));
-  if (out.note) { btn.textContent = out.note; setTimeout(() => btn.textContent = label, 1500); return null; }
-  if (okText) { btn.textContent = okText; }
+  if (out.warnings && out.warnings.length) fail(out.warnings.join(' '));
+  stKeep(box); stNote(btn, out.note || 'Saved');
   return out;
 }
 function prefs() {
@@ -536,53 +558,60 @@ function prefs() {
           relocate_to: f.relocate_to.value, work_rights: f.work_rights.value, languages: f.languages.value,
           seniority: [...f.querySelectorAll('[name=seniority]:checked')].map(x => x.value).join(', '), avoid: f.avoid.value};
 }
-function saved(btn, label) { btn.textContent = 'Saved ✓'; setTimeout(() => btn.textContent = label, 2000);
-  btn.closest('section').querySelectorAll('input,textarea').forEach(x => { if (x.type !== 'checkbox' && x.type !== 'radio' && x.type !== 'file' && x.type !== 'password') x.defaultValue = x.value; else x.defaultChecked = x.checked; }); }
-async function savePrefs(btn) { const l = btn.textContent; if (await call('/api/settings/preferences', prefs(), btn, 'where')) saved(btn, l); }
+async function savePrefs(btn) { await call('/api/settings/preferences', prefs(), btn, 'where'); }
 async function saveStanding(btn) {
   const body = {};
   document.querySelectorAll('[id^=st_]').forEach(x => body[x.id.slice(3)] = x.value);
-  const l = btn.textContent; if (await call('/api/settings/standing', body, btn, 'standing')) saved(btn, l);
+  await call('/api/settings/standing', body, btn, 'standing');
 }
 async function saveKeys(btn) {
-  if (await call('/api/settings/keys', {ANTHROPIC_API_KEY: S('k_anthropic').value.trim(), TREG_TOKEN: S('k_treg').value.trim()}, btn, 'keys', 'Saved')) location.reload();
+  const a = S('k_anthropic'), t = S('k_treg');
+  const out = await call('/api/settings/keys', {ANTHROPIC_API_KEY: a.value.trim(), TREG_TOKEN: t.value.trim()}, btn, 'keys');
+  if (!out) return;
+  a.value = t.value = '';
+  for (const [k, end] of Object.entries(out.keys || {})) { const c = S('kstate-' + k); if (c) c.textContent = end ? 'set, ends …' + end : 'not set'; }
+  if (out.keys && S('s_treg_note')) S('s_treg_note').textContent = out.keys.TREG_TOKEN ? 'Your Treg token is set under Keys.' : 'Needs a Treg token under Keys.';
 }
 async function saveSearch(btn) {
+  const bg = S('s_bg');
+  if (bg && bg.checked !== bg.defaultChecked && !stGuard(btn.closest('section'), 'Moving the page ' + (bg.checked ? 'to' : 'out of') + ' the background')) return;
   const body = {daily: S('s_daily') ? S('s_daily').checked : false, time: S('s_time') ? S('s_time').value : '08:00',
                 weekdays: S('s_weekdays') ? S('s_weekdays').checked : false,
-                background: S('s_bg') ? S('s_bg').checked : false, treg: S('s_treg').value,
+                background: bg ? bg.checked : false, treg: S('s_treg').value,
                 per_query_limit: S('s_limit').value, fit_threshold: S('s_fit').value,
                 title_filter: S('s_titles').value, exclude_title_words: S('s_exclude').value};
-  const out = await call('/api/settings/search', body, btn, 'search', 'Saved');
-  if (!out) return;
-  if (out.restarting) {
-    document.querySelector('main').innerHTML = out.stop_background
-      ? '<h1>Background page stopped</h1><p>Double-click setup.command to open Job Radar again.</p>'
-      : '<h1>Moving to the background…</h1><p>This page comes back in a few seconds. Keep the terminal window open until it says you can close it.</p>';
-    if (!out.stop_background) { const until = Date.now() + 45000; const w = async () => { try { if ((await fetch('/settings', {cache: 'no-store'})).ok) { location.reload(); return; } } catch (_) {} if (Date.now() < until) setTimeout(w, 2000); else document.querySelector('main').innerHTML = '<h1>The page did not come back</h1><p>Double-click setup.command in the Job Radar folder to open it.</p>'; }; setTimeout(w, 4000); }
-    return;
-  }
-  location.reload();
+  const out = await call('/api/settings/search', body, btn, 'search');
+  if (!out || !out.restarting) return;
+  leaving = true;
+  document.querySelector('main').innerHTML = out.stop_background
+    ? '<h1>Background page stopped</h1><p>Double-click setup.command to open Job Radar again.</p>'
+    : '<h1>Moving to the background…</h1><p>This page comes back in a few seconds. Keep the terminal window open until it says you can close it.</p>';
+  if (!out.stop_background) { const until = Date.now() + 45000; const w = async () => { try { if ((await fetch('/settings', {cache: 'no-store'})).ok) { location.reload(); return; } } catch (_) {} if (Date.now() < until) setTimeout(w, 2000); else document.querySelector('main').innerHTML = '<h1>The page did not come back</h1><p>Double-click setup.command in the Job Radar folder to open it.</p>'; }; setTimeout(w, 4000); }
 }
 async function saveComputer(btn) {
-  const out = await call('/api/settings/computer', {shared: S('c_shared').checked}, btn, 'computer', 'Saved');
-  if (out) location.href = out.url || '/settings';
+  const c = S('c_shared'), moved = c.checked !== c.defaultChecked;
+  if (moved && !stGuard(btn.closest('section'), 'Saving this setting')) return;
+  const out = await call('/api/settings/computer', {shared: c.checked}, btn, 'computer');
+  if (out && moved) { leaving = true; location.href = out.url || '/settings'; }   // the page's private link changes
 }
 async function rebuildDocs(btn) {
   const f = S('docs');
+  S('err-documents').textContent = '';
   const picked = [...f.elements.cv.files].slice(0, 1).map(x => ['cv', x]).concat([...f.elements.linkedin.files].map(x => ['linkedin', x]));
   if (!picked.length) { S('err-documents').textContent = 'Choose a new CV, or LinkedIn files to add.'; return; }
+  if (!stGuard(btn.closest('section'), 'Rebuilding')) return;
   const what = f.elements.cv.files.length ? 'Replace your documents with these and rebuild your facts?' : 'Add these files to your documents and rebuild your facts?';
   if (!confirm(what + ' Your current facts are replaced; a dated copy is kept in your profile folder. About $0.25.')) return;
   const toB64 = x => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(x); });
   const files = [];
-  for (const [field, x] of picked) files.push({field, name: x.name, size: x.size, data: await toB64(x)});
-  if (await call('/api/settings/rebuild', {files}, btn, 'documents')) location.reload();
+  try { for (const [field, x] of picked) files.push({field, name: x.name, size: x.size, data: await toB64(x)}); }
+  catch (_) { S('err-documents').textContent = 'Could not read the file. Try again.'; return; }
+  if (await call('/api/settings/rebuild', {files}, btn, 'documents')) { leaving = true; location.reload(); }
 }
 async function deleteProfile(btn) {
   if (prompt('This deletes your profile: facts, documents, keys, saved jobs and packets. Type DELETE to confirm.') !== 'DELETE') return;
   const out = await call('/api/settings/delete', {}, btn, 'computer');
-  if (out) document.querySelector('main').innerHTML = '<h1>Profile deleted</h1><p>Double-click setup.command to start again.</p>';
+  if (out) { leaving = true; document.querySelector('main').innerHTML = '<h1>Profile deleted</h1><p>Double-click setup.command to start again.</p>'; }
 }
 """
 
@@ -594,7 +623,13 @@ def _opts(name, choices, current, kind="radio"):
 
 
 def _err(section):
-    return f"<span class=err id=err-{section}></span>"
+    return f"<span class=err id=err-{section} role=alert></span>"
+
+
+def _save(label, fn, cls=""):
+    """A section's save button, named for what it saves, with the place its "Saved" appears."""
+    return (f"<div class=acts><button{f' class={cls}' if cls else ''} onclick='{fn}(this)'>{label}</button>"
+            "<span class='m saved' role=status></span></div>")
 
 
 def preferences_section(ans):
@@ -616,7 +651,7 @@ def preferences_section(ans):
                 f"<input type=text id=languages name=languages value='{v('languages')}'>")
             + q("seniority", "Levels to search", "", levels)
             + q("avoid", "Companies to avoid", "Separate with ;", f"<input type=text id=avoid name=avoid value='{v('avoid')}'>")
-            + _err("where") + "<div class=acts><button class=p onclick='savePrefs(this)'>Save</button></div></form></section>")
+            + _err("where") + _save("Save where and what", "savePrefs") + "</form></section>")
 
 
 def keys_section(p):
@@ -624,7 +659,7 @@ def keys_section(p):
 
     def show(k):
         val = env.get(k)
-        return f"<span class=chip>set, ends …{e(val[-4:])}</span>" if val else "<span class=chip>not set</span>"
+        return f"<span class=chip id=kstate-{k}>{f'set, ends …{e(val[-4:])}' if val else 'not set'}</span>"
     q = setup._q
     return ("<section class=card id=keys><h2>Keys</h2><p class=m>Stored only on this computer, in your profile folder. "
             "Paste a new one to replace it; each is checked before it is saved.</p>"
@@ -635,40 +670,45 @@ def keys_section(p):
                 "Finds jobs every day across career pages and LinkedIn (about $0.045 a day). "
                 "<a href='https://treg.to/jobs-api' target=_blank rel=noopener>treg.to</a>",
                 "<input type=password id=k_treg autocomplete=off placeholder='paste to replace'>", "k_treg")
-            + _err("keys") + "<div class=acts><button class=p onclick='saveKeys(this)'>Save keys</button></div></section>")
+            + _err("keys") + _save("Save keys", "saveKeys") + "</section>")
 
 
 def search_section(p, cfg):
     t = cfg["treg"]
     on = t.get("enabled", "auto") not in (False, "false", "off")
+    q = setup._q
     if setup.PREVIEW:
         sched = "<p class=m>Preview: here they choose a daily search time and whether the page keeps running in the background.</p>"
     elif sys.platform == "darwin" and profile.shielded():
-        sched = f"<div class='card gap'><b>The daily search cannot run from this folder</b><p>{e(profile.shielded_message(profile.shielded()))}</p></div>"
+        sched = f"<div class='note warn'><span><b>The daily search cannot run from this folder</b><p>{e(profile.shielded_message(profile.shielded()))}</p></span></div>"
     elif sys.platform == "darwin":
         st = search_state(p)
-        sched = (f"<p><label><input type=checkbox id=s_daily {'checked' if st['daily'] else ''}> Search for new jobs at "
-                 f"<input type=time id=s_time value='{e(st['time'])}'></label> "
-                 f"<label><input type=checkbox id=s_weekdays {'checked' if st['weekdays'] else ''}> Monday to Friday only</label></p>"
-                 f"<p><label><input type=checkbox id=s_bg {'checked' if st['background'] else ''}> Keep this page running in the background "
-                 "(starts when you log in)</label></p>")
+        sched = ("<div class=q role=group aria-labelledby=s_sched><span class=gl id=s_sched>Daily search</span><div class=opts>"
+                 f"<label><input type=checkbox id=s_daily {'checked' if st['daily'] else ''}> Search for new jobs every day at "
+                 f"<input type=time id=s_time value='{e(st['time'])}' aria-label='Time of the daily search'></label>"
+                 f"<label><input type=checkbox id=s_weekdays {'checked' if st['weekdays'] else ''}> Monday to Friday only</label></div></div>"
+                 f"<div class=q><div class=opts><label><input type=checkbox id=s_bg {'checked' if st['background'] else ''}> "
+                 "Keep this page running in the background (it starts when you log in)</label></div></div>")
     else:
         sched = "<p class=m>Daily search: run <code>radar schedule 08:00</code>, which prints the cron line to add.</p>"
     fit = cfg["rules"].get("fit_threshold", 6)
+    token = p.read_env().get("TREG_TOKEN")              # the profile's own .env, as Keys shows it
     return ("<section class=card id=search><h2>Search</h2>" + sched
-            + f"<p><label>Job search through Treg <select id=s_treg><option value=on {'selected' if on else ''}>on</option>"
-              f"<option value=off {'selected' if not on else ''}>off</option></select></label> "
-              f"<span class=m>{'token set' if os.environ.get('TREG_TOKEN') else 'needs a Treg token under Keys'}</span></p>"
-            + f"<p><label>Jobs per search <input type=number id=s_limit min=3 max=50 value='{e(str(t.get('per_query_limit', 10)))}' style='width:70px'></label> "
-              "<span class=m>each run makes about 4 searches; every job returned costs $0.0015</span>" + _err("per_query_limit") + "</p>"
-            + f"<p><label>From the next search on, keep jobs scoring at least <input type=number id=s_fit min=1 max=10 step=0.5 value='{e(str(fit))}' style='width:70px'> / 10</label> "
-              "<span class=m>lower keeps more borderline roles</span>" + _err("fit_threshold") + "</p>"
-            + "<p class=t>Title words</p><p class=m>The search only asks for titles with one of these words (empty: any title). "
-              "A word with a minus in front, like -intern, keeps it out. Separate with commas.</p>"
-            + f"<textarea id=s_titles>{e(', '.join(t.get('title_filter') or []))}</textarea>" + _err("title_filter")
-            + "<p class=m>Titles with any of these words are dropped before scoring.</p>"
-            + f"<textarea id=s_exclude>{e(', '.join(cfg['rules'].get('exclude_title_words') or []))}</textarea>" + _err("exclude_title_words")
-            + _err("search") + "<div class=acts><button class=p onclick='saveSearch(this)'>Save</button></div></section>")
+            + q("treg", "Job search through Treg",
+                f"<span id=s_treg_note>{'Your Treg token is set under Keys.' if token else 'Needs a Treg token under Keys.'}</span>",
+                f"<select id=s_treg><option value=on {'selected' if on else ''}>On</option>"
+                f"<option value=off {'selected' if not on else ''}>Off</option></select>", "s_treg")
+            + q("per_query_limit", "Jobs per search", "Each run makes about 4 searches; every job returned costs $0.0015. From 3 to 50.",
+                f"<input type=number id=s_limit min=3 max=50 value='{e(str(t.get('per_query_limit', 10)))}' style='width:100px'>", "s_limit")
+            + q("fit_threshold", "Lowest score to keep", "Out of 10, from the next search on. A lower number keeps more borderline roles.",
+                f"<input type=number id=s_fit min=1 max=10 step=0.5 value='{e(str(fit))}' style='width:100px'>", "s_fit")
+            + q("title_filter", "Title words to search for", "The search only asks for titles with one of these words (empty: any title). "
+                "A word with a minus in front, like -intern, keeps it out. Separate with commas.",
+                f"<textarea id=s_titles>{e(', '.join(t.get('title_filter') or []))}</textarea>", "s_titles")
+            + q("exclude_title_words", "Title words that drop a job", "Titles with any of these words are dropped before scoring. "
+                "Separate with commas.",
+                f"<textarea id=s_exclude>{e(', '.join(cfg['rules'].get('exclude_title_words') or []))}</textarea>", "s_exclude")
+            + _err("search") + _save("Save search settings", "saveSearch") + "</section>")
 
 
 def standing_section(cfg):
@@ -678,18 +718,18 @@ def standing_section(cfg):
              "heard": "e.g. Company careers page", "sponsorship": "e.g. No"}
     q = setup._q
     return ("<section class=card id=standing><h2>Standing answers</h2><p class=m>Answers that are the same in every application. "
-            "Packets use them word for word and the apply queue shows them with a copy button. Leave one empty to be asked each time.</p>"
+            "Packets use them word for word and Rush apply shows them with a copy button. Leave one empty to be asked each time.</p>"
             + "".join(q(f"st_{k}", label, "", f"<input type=text id=st_{k} value='{e(str(st.get(k, '')), quote=True)}' placeholder='{e(hints[k])}'>")
                       for k, label in packet.STANDING)
-            + _err("standing") + "<div class=acts><button class=p onclick='saveStanding(this)'>Save</button></div></section>")
+            + _err("standing") + _save("Save standing answers", "saveStanding") + "</section>")
 
 
 def computer_section(p, cfg):
     shared = bool(cfg["server"].get("require_key", True))
     return ("<section class=card id=computer><h2>This computer</h2>"
-            f"<p><label><input type=checkbox id=c_shared {'checked' if shared else ''}> Other people log in to this computer "
-            "(the page opens only through your private link; setup.command opens it for you)</label></p>"
-            "<div class=acts><button onclick='saveComputer(this)'>Save</button></div>"
+            f"<div class=opts><label><input type=checkbox id=c_shared {'checked' if shared else ''}> Other people log in to this computer "
+            "(the page opens only through your private link; setup.command opens it for you)</label></div>"
+            + _save("Save this setting", "saveComputer") +
             f"<h3>Delete my profile</h3><p class=m>Deletes your facts, documents, keys, saved jobs and packets from this computer; "
             f"it cannot be undone. Your profile lives in <code>{e(str(p.root))}</code>.</p>"
             + _err("computer") + "<div class=acts><button class=d onclick='deleteProfile(this)'>Delete my profile</button></div></section>")
@@ -711,7 +751,7 @@ def documents_section(p, notice=""):
     except (OSError, ValueError):
         n, made = 0, ""
     return ("<section class=card id=documents><h2>Your profile</h2>" + notice
-            + f"<p>{n} facts. <span class=m>{e(made)}</span></p>"
+            + f"<p><span class=nfacts>{n}</span> facts. <span class=m>{e(made)}</span></p>"
             + "<p class=m>From these documents:</p><div class=acts style='margin:0 0 10px'>"
             + ("".join(f"<span class=chip>{e(x)}</span>" for x in files) or "<span class=m>none</span>") + "</div>"
             + f"<h3>Update it with Claude</h3><p>{CLAUDE_HOW}</p><p class=m>The folder: <code>{e(str(profile.REPO))}</code></p>"
@@ -720,7 +760,7 @@ def documents_section(p, notice=""):
                 "<input type=file id=cv name=cv accept='.pdf,.png,.jpg,.jpeg,.webp,.txt,.md'>")
             + q("linkedin", "LinkedIn files to add", "More &rarr; Save to PDF on your profile, or screenshots.",
                 "<input type=file id=linkedin name=linkedin multiple accept='.pdf,.png,.jpg,.jpeg,.webp'>")
-            + _err("documents") + "<div class=acts><button class=p onclick='rebuildDocs(this)'>Rebuild my facts</button></div></form></details></section>")
+            + _err("documents") + "<div class=acts><button onclick='rebuildDocs(this)'>Rebuild my facts</button></div></form></details></section>")
 
 
 def start_page():
@@ -755,8 +795,8 @@ def page_body(ctx, q):
         return start_page() if not q.get("form") else setup.form_page()
     notice = ""
     if job["error"]:
-        notice = (f"<div class='card gap'><b>The last rebuild stopped</b><p>{e(job['error'])}</p><p class=m>Your facts and documents "
-                  "are as they were. Fix the cause (for example the key under Keys), then rebuild again.</p></div>")
+        notice = (f"<div class='note warn'><span><b>The last rebuild stopped</b><p>{e(job['error'])}</p><p class=m>Your facts and documents "
+                  "are as they were. Fix the cause (for example the key under Keys), then rebuild again.</p></span></div>")
     cfg = act.config()
     return ("<h1>Settings</h1><p class=m><a href='#documents'>Profile</a> · <a href='#facts'>Facts</a> · <a href='#where'>Where and what</a> · "
             "<a href='#standing'>Standing answers</a> · <a href='#keys'>Keys</a> · <a href='#search'>Search</a> · <a href='#computer'>This computer</a></p>"
