@@ -23,6 +23,7 @@ exclude_location_words = []      # e.g. ["us only", "canada only"] for someone w
 remote_only_in = []              # remote jobs must name one of these countries (set by init for "my country")
 remote_blocked_if_only = []      # remote jobs whose listed countries are ALL in this list are dropped
 remote_any_country = false       # true: remote jobs from any country pass, even ones that ask you to live there (shown as a gap)
+remote_where_allowed = false     # true: a remote job tied to a country or region outside allow_locations is dropped
 exclude_title_words = ["intern", "internship", "working student", "werkstudent", "praktikant", "praktikum",
   "junior", "jr", "apprentice", "trainee", "graduate", "entry level", "entry-level"]
 avoid_companies = []

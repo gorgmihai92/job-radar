@@ -110,7 +110,8 @@ def _json_text(resp):
 
 # ---- scoring ------------------------------------------------------------------
 
-ANY_COUNTRY = ("work limited to residents of a country where they have no right to work (see \"Work rights\")",
+ANY_COUNTRY = ("remote work limited to people who live in a country or region outside the places they can work (see \"Where they can work\"), "
+               "or work limited to residents of a country where they have no right to work (see \"Work rights\")",
                "nothing about where a remote role asks them to live: the candidate wants remote roles from any country, "
                "including ones that ask them to live elsewhere; put that in gaps as \"they ask you to live in ...\" instead")
 
@@ -140,7 +141,7 @@ For each posting return:
   A posting written in a language the candidate does not list, or one that asks for such a language, has that language as a must-have they fail (hard_misfit), unless it says English is the working language.
   If the candidate block states a direction, roles in that direction count as their kind of work even when junior: never lower fit for a role being more junior than their past roles when it is in that direction.
   Never reasons to lower fit: nice-to-haves and "preferably" items; the domain the company works in; tools; a place the candidate can work (see "Where they can work").
-- hard_misfit: true only if a stated must-have clearly excludes them: a language not in their languages, a licence, citizenship or degree they lack, on-site work outside the places they can work, or work limited to residents of a country where they have no right to work (see "Work rights").
+- hard_misfit: true only if a stated must-have clearly excludes them: a language not in their languages, a licence, citizenship or degree they lack, on-site work outside the places they can work, remote work limited to people who live in a country or region outside the places they can work (see "Where they can work"), or work limited to residents of a country where they have no right to work (see "Work rights").
 - why_exists: one sentence on the problem the company is hiring to solve, read from the posting.
 - why_fit: one sentence, written to the candidate as "you" (e.g. "Your design system work at ..."), never by name, never "he", "she" or "the candidate", linking their real experience to that problem. Use only facts in the candidate block, attributed to the right employer. Never state a number of years other than the totals given; never claim tools, platforms, methods, AI use or anything else the block does not say.
 - gaps: short list, also written to the candidate as "you": must-haves they fail; "to confirm: ..." for must-haves the block does not mention; practical constraints from the text (in-person only, contract length, part-time, residency or right-to-work limits, a language). Do not list places they can work.

@@ -1424,6 +1424,18 @@ def test_cv_header_and_thesis():
         ["Product designer.", "Grew it to 9M users.", "Built $3M deposits."]
 
 
+def test_remote_where_allowed():
+    cfg = P.config()
+    cfg["rules"]["remote_any_country"] = False
+    cfg["rules"]["remote_where_allowed"] = True
+    J = lambda **k: {"title": "Product Designer", "company": "x", "location": "", "remote": True, "posted": None, "source": "treg:h:x", **k}
+    assert pipeline.rule_check(cfg, J(location="Pakistan only")) == "location"
+    assert pipeline.rule_check(cfg, J(location="Pakistan (Remote)", ext={"countries": ["Pakistan"]})) == "location"
+    assert pipeline.rule_check(cfg, J(location="Remote", title="UX Specialist (US Only)")) == "location"
+    assert pipeline.rule_check(cfg, J(location="Remote - EMEA (Remote)", ext={"countries": ["United States"]})) is None
+    assert pipeline.rule_check(cfg, J(location="Remote only")) is None and pipeline.rule_check(cfg, J(location="Europe (Remote)")) is None
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:

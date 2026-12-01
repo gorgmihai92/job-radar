@@ -220,6 +220,7 @@ def title_ok(cfg, title):
 # Sources whose list holds only open jobs: a role still on a company's own board (or on Platsbanken) is open,
 # however long ago it was first published, so the age rule does not apply to them (audit, 1 Dec 2026).
 LISTED_IS_OPEN = {"greenhouse", "lever", "ashby", "jobtech", "treg"}   # treg: Hirebase is asked for jobs it saw since the last run
+ONLY_PLACE = re.compile(r"(?:^|[(\[,|–-]\s*|\s)([A-Za-z][A-Za-z .]{1,30}?)\s+only\b", re.I)    # "Pakistan only", "US Only"
 RECHECK = ("location", "too old", "title filter", "excluded title word", "language")   # not company flood: the cap must hold
 
 
@@ -250,14 +251,23 @@ def rule_check(cfg, j, now=None):
     if j.get("remote") and not anywhere:
         blocked = {c.lower() for c in r.get("remote_blocked_if_only", [])}
         countries = {c.lower() for c in (j.get("ext") or {}).get("countries", [])}
+        text_ok = any(_word(a, loc) for a in r["allow_locations"] if a != "remote")
         if countries:     # a country tag drops it only when the text names no allowed place ("Remote - EMEA" + [US] stays)
-            if countries <= blocked and not any(_word(a, loc) for a in r["allow_locations"] if a != "remote"):
-                return "location"
+            allowed = any(any(_word(a, c) for a in r["allow_locations"] if a != "remote") for c in countries)
+            if not text_ok and (countries <= blocked or (r.get("remote_where_allowed") and not allowed)):
+                return "location"     # remote_where_allowed: a remote role tied to a country you cannot work from is out
         else:  # no country list (stored jobs, other sources): read the location text
             named = [c for c in blocked if _word(c, loc)]
             others = [a for a in r["allow_locations"] if a != "remote" and _word(a, loc)]
             if named and not others:
                 return "location"
+        if r.get("remote_where_allowed"):     # "Pakistan only", "(US Only)" in the location or the title
+            for m in ONLY_PLACE.finditer(f"{j.get('location') or ''} | {j.get('title') or ''}"):
+                place = m.group(1).strip().lower()
+                if place not in WORK_MODES and place not in ("remote", "fully remote", "100% remote") \
+                        and not any(_word(a, place_text(place)) for a in r["allow_locations"] if a != "remote") \
+                        and not any(_word(w, place) for w in REGION_WORDS):
+                    return "location"
     ext = j.get("ext") or {}
     allow = {a.lower() for a in r["allow_locations"]}
     if j.get("remote") and not anywhere and ext.get("must_live_in") and ext.get("countries"):

@@ -773,26 +773,39 @@ def place_verdict(j, rules):
     """Can you do this role from where you are, in words: (kind, words). kind: far (you would have to live or move
     there), near (on site in a place you chose), open (a place you can work from), ask (not clear)."""
     real, _ = split_gaps(j)
+    allow = []
     try:
         allow = [a for a in rules.get("allow_locations", []) if a != "remote"]
-        if "eu" in allow or "europe" in allow:
-            from . import onboard
+        if ("eu" in allow or "europe" in allow) and not rules.get("remote_where_allowed"):
+            from . import onboard                 # "EU" as a place means its countries, unless only the places named count
             allow += [c.lower() for c in onboard.EU]
         loc = pipeline.place_text(j["location"])
         here = any(pipeline._word(a, loc) for a in allow)
     except Exception:
         here = False
+    def yours(place):                     # "Europe", "EU", "Romania": a place you can work from is not a limit
+        try:
+            return any(pipeline._word(a, pipeline.place_text(place)) for a in allow)
+        except Exception:
+            return False
     m = ONLY.search(str(j["location"] or ""))
-    if m:
+    if m and not yours(m.group(1)):
         return "far", f"{SHORT.get(m.group(1).lower(), m.group(1))} residents only"
     for g in real:
         m = LIVE.search(g)
         if m:
             place = m.group(1).strip().rstrip(".")
+            if yours(place):
+                continue                          # "live in Europe": fine, but the location may still name one country
             place = SHORT.get(place.lower(), place)
             return "far", (f"{place} residents only" if len(place) <= 18 else "Residents only")
         if MOVE.search(g):
             return ("near", "On site, in a place you chose") if here else ("far", "You would have to move")
+    if rules.get("remote_where_allowed") and j["remote"] and not here:   # "Germany (Remote)": remote, but tied to a place
+        rest = re.sub(r"\((?:remote|hybrid|in-person|on-site)\)|\bremote\b|[-–;:,]+\s*$", " ", str(j["location"] or ""), flags=re.I).strip(" ,;-–")
+        if rest and not any(pipeline._word(w, rest.lower()) for w in pipeline.REGION_WORDS):
+            first = rest.split(";")[0].split(",")[-1].strip() or rest
+            return "far", (f"{first} only" if len(first) <= 18 and "+" not in first else "Tied to other countries")
     return ("open", "Open to you") if here else ("ask", "Location to confirm")
 
 
