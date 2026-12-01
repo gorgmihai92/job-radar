@@ -55,13 +55,16 @@ def connect(path=None):
                          ("tailored", "TEXT")],                                # headline, summary, salutation: 1 Dec 2026
              "jobs": [("applied_at", "REAL"), ("follow_up_at", "REAL"),     # the apply tracker, 26 Nov 2026
                       ("stage", "TEXT"), ("notes", "TEXT"), ("closed_at", "REAL"),
-                      ("closed_from", "TEXT"), ("prev_status", "TEXT"), ("level", "TEXT")]}
+                      ("closed_from", "TEXT"), ("prev_status", "TEXT"), ("level", "TEXT")],
+             "questions": [("skipped", "INTEGER DEFAULT 0")]}                  # "Skip this field": blank on purpose, 1 Dec 2026
     for table, new in added.items():
         cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
         for name, kind in new:
             if name not in cols:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
     con.commit()
+    from . import packet                      # fields that joined the asked-once list since a question was asked
+    packet.reflag(con)
     return con
 
 

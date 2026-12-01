@@ -22,6 +22,7 @@ remote_ok = true
 exclude_location_words = []      # e.g. ["us only", "canada only"] for someone who cannot work there
 remote_only_in = []              # remote jobs must name one of these countries (set by init for "my country")
 remote_blocked_if_only = []      # remote jobs whose listed countries are ALL in this list are dropped
+remote_any_country = false       # true: remote jobs from any country pass, even ones that ask you to live there (shown as a gap)
 exclude_title_words = ["intern", "internship", "working student", "werkstudent", "praktikant", "praktikum",
   "junior", "jr", "apprentice", "trainee", "graduate", "entry level", "entry-level"]
 avoid_companies = []
@@ -73,5 +74,7 @@ jobicy_industry = ""             # e.g. "design-multimedia"; empty: every indust
 remoteok = true                  # remote jobs (remoteok.com)
 remoteok_tag = ""                # e.g. "design"
 jobtech_se = false               # Sweden's public job service (Platsbanken); turn on if you would work in Sweden
+wwr = true                       # remote jobs (weworkremotely.com), many open anywhere in the world
+wwr_categories = ["remote-design-jobs", "remote-product-jobs"]   # its RSS categories; the title filter does the sorting
 queries = []                     # searches for the boards that take a query (Himalayas, Sweden); empty: your title filter's words
 

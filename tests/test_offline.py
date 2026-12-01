@@ -1,6 +1,7 @@
 """Offline checks: no network, no Claude calls (RADAR_FAKE_LLM=1), no real profile touched.
 Run:  .venv/bin/python -m pytest      (or without pytest: .venv/bin/python tests/test_offline.py)"""
 import json
+import re
 import os
 import shutil
 import sys
@@ -109,7 +110,7 @@ def test_pipeline():
     t = sources.normalize_hirebase({"job_title": "X", "company_name": "Y", "location_type": "Remote", "application_link": "u",
                                     "locations": [{"country": "Germany"}], "salary_range": {"min": 1, "max": 2, "currency": "EUR"}})
     assert (t["title"], t["company"], t["remote"], t["url"], t["ext"]["countries"]) == ("X", "Y", True, "u", ["Germany"]), t
-    for v in (app.v_radar, app.v_saved, app.v_rush, app.v_questions, app.v_lanes, app.v_report):
+    for v in (app.v_radar, app.v_applied, app.v_rush, app.v_questions, app.v_lanes, app.v_report):
         assert "<main>" in v(con, {})
     for per in ("day", "week", "month", "all", "bogus"):                           # Report funnel by period
         assert "Funnel" in app.v_report(con, {"p": [per]})
@@ -117,7 +118,7 @@ def test_pipeline():
     assert app.period_start("day", noon) == app.dt.datetime(2026, 11, 29).timestamp()
     assert app.period_start("week", noon) == app.dt.datetime(2026, 11, 22, 12, 30).timestamp() and app.period_start("all", noon) == 0
     con.execute("UPDATE jobs SET first_seen=? WHERE id=?", (noon.timestamp() - 40 * 86400, j["id"]))
-    assert "<td class=n>0</td><td class='n m'></td></tr>" in app.v_report(con, {"p": ["month"]}).split("id=funnel")[1].split("</table>")[0]   # old job out of 30 days
+    assert "Saved<span class=m>by you</span></th><td class=n>0</td>" in app.v_report(con, {"p": ["month"]}).split("id=funnel")[1].split("</table>")[0]   # old job out of 30 days
     assert app.v_job(con, j["id"]) and "tester" in app.v_radar(con, {})
     fp = packet.FormParser()
     fp.feed('<label for=a>Why us? *</label><input id=a name=q1><label>Salary</label><input name=s>')
@@ -204,9 +205,38 @@ def test_letter_edit():
     assert cl[0] == {"text": "Keep me.", "fact_ids": ["acme-ds"], "pdf": True, "kept": True} and cl[1]["edited"] and Path(path).exists(), cl
     page = app.v_job(con, "j1")
     assert "Save and update the PDF" in page and "your own words" in page
-    card = app.card(con.execute("SELECT * FROM jobs").fetchone(), {})
-    assert "don&#x27;t like the project" in card or "don't like the project" in card
+    assert "don&#x27;t like the project" in page or "don't like the project" in page
     print("letter edit check passed")
+
+
+def test_apply_workspace():
+    """To apply and Applied (1 Dec 2026): the queue, one role workspace, system words in plain sentences, a stale packet
+    that takes the filled button from "I applied", and a finished stage that keeps its follow-up date."""
+    con = fresh_con()
+    now = app.time.time()
+    con.execute("INSERT INTO jobs(id,company,title,status,fit,rank) VALUES('s1','Acme','Designer','saved',7,9),('s2','Beta','Researcher','saved',6,5)")
+    con.execute("INSERT INTO packets(job_id,cover_letter,status,created,live_note,resume_facts) VALUES('s1',?,'draft',?,'HTTP 403; applies through Workday',?)",
+                (json.dumps([{"text": "Hello.", "fact_ids": ["acme-ds"]}]), now, json.dumps(["acme-ds"])))
+    con.commit()
+    q = app.v_rush(con, {})
+    assert "Apply to the one that is ready" in q and "/rush?at=s1" in q and "Packet ready" in q and "No packet" in q
+    w = app.v_rush(con, {"at": ["s1"]})
+    assert "role 1 of 2" in w and 'data-next="/rush?at=s2"' in w and "HTTP 403" not in w and "You apply through Workday." in w
+    assert "Looks right" in w and "Rebuild packet" in w and "class=p data-key=a" in w          # a fresh packet: "I applied" is filled
+    con.execute("UPDATE packets SET resume_facts=? WHERE job_id='s1'", (json.dumps(["gone-fact"]),))
+    con.commit()
+    w = app.v_rush(con, {"at": ["s1"]})
+    assert "Your facts changed" in w and "Apply with the old packet anyway" in w and "class=p data-key=a" not in w
+    assert app.live_words("open") == "The posting was open when this was built." and "403" not in app.live_words("HTTP 403")
+    assert app.says_what("Researching how technology shapes attention.") and not app.says_what("Cut support tickets by 30%.")
+    pipeline.feedback(con, "s2", "applied")
+    at = con.execute("SELECT follow_up_at FROM jobs WHERE id='s2'").fetchone()[0]
+    pipeline.track(con, "s2", "rejected")
+    assert con.execute("SELECT follow_up_at FROM jobs WHERE id='s2'").fetchone()[0] == at
+    a = app.v_applied(con, {})
+    assert "data-count=finished>1<" in a and "Follow-ups due" not in a
+    assert "Your application" in app.v_job(con, "s2") and "change it under Applied" not in app.v_job(con, "s2")
+    print("apply workspace check passed")
 
 
 def test_tomlw():
@@ -468,9 +498,10 @@ def test_settings():
         con = db.connect()
         db.seed_lanes(con, p.config()["lanes"])
         ctx = {"con": con, "cfg": p.config(), "token": None, "port": 8799, "srv": None}
-        body = settings.page_body(ctx, {})
-        for part in ("id=documents", "id=facts", "id=where", "id=keys", "id=search", "id=computer", "Remove ticked lines"):
+        body = settings.page_body(ctx, {}) + settings.profile_sections(p) + settings.search_sections(p)   # Settings, Profile, Search
+        for part in ("id=documents", "id=facts", "id=where", "id=keys", "id=search", "id=computer", "factRemove(this)", "id=ffind"):
             assert part in body, part
+        assert "id=facts" not in settings.page_body(ctx, {}) and "id=keys" in settings.page_body(ctx, {})
         assert setup.remove_facts(p, ["role-acme"]) == 2
         p.facts_path.write_text(p.facts_path.read_text() + "\n# résumé variants\n[variants.extra]\nlabel = \"X\"\ntags = [\"*\"]\n")
         last = [f["id"] for f in facts.load(p.facts_path)["fact"]][-1]
@@ -551,6 +582,56 @@ def test_settings_lists():
         os.environ["RADAR_HOME"] = keep_home
         profile.activate(keep)
     print("settings list check passed")
+
+
+def test_title_words_and_lanes():
+    """Search tab: one 'look for' and one 'never' list over the two config lists; a lane edit never saves a bad weight."""
+    from radar import settings
+    keep_home, keep = os.environ["RADAR_HOME"], profile.active()
+    fresh = Path(tempfile.mkdtemp())
+    os.environ["RADAR_HOME"] = str(fresh)
+    shutil.copytree(FIX / "tester", fresh / "tester")
+    p = profile.activate(profile.Profile("tester"))
+    try:
+        settings.edit(p.config_path, [("treg", "title_filter", ["designer", "UX", "-engineer", "-graphic"]),
+                                      ("rules", "exclude_title_words", ["intern", "engineer"])])
+        inc, nev = settings.title_lists(p.config())
+        assert inc == ["designer", "UX"] and nev == ["engineer", "graphic", "intern"], (inc, nev)   # no minus on screen, no repeats
+        assert settings.save_titles(p, {"include": inc, "never": nev})[1]["note"] == "Nothing changed."
+        code, out = settings.save_titles(p, {"include": ["designer", "UX", "researcher"], "never": ["engineer", "intern", "fashion"]})
+        cfg = p.config()
+        assert code == 200 and cfg["treg"]["title_filter"] == ["designer", "UX", "researcher", "-engineer"], cfg["treg"]["title_filter"]
+        assert cfg["rules"]["exclude_title_words"] == ["intern", "engineer", "fashion"]          # a new 'never' word drops before scoring
+        code, out = settings.save_titles(p, {"include": ["designer", "engineer"], "never": ["engineer"]})
+        assert code == 400 and "title_never" in out["errors"]                                    # one word, one list
+        con = fresh_con()
+        con.execute("INSERT INTO lanes(id,name,description,phrases,weight) VALUES('x','X','d','[\"a\"]',8)")
+        for bad in ("", "11", "abc"):
+            try:
+                pipeline.save_lane(con, {"id": "x", "weight": bad})
+                raise AssertionError(bad)
+            except ValueError:
+                pass
+        try:
+            pipeline.save_lane(con, {"id": "x", "weight": 8, "phrases": [str(i) for i in range(13)]})
+            raise AssertionError("13 phrases")
+        except ValueError as ex:
+            assert "Remove 1" in str(ex)
+        pipeline.save_lane(con, {"id": "x", "name": "X renamed", "weight": 6, "active": True})       # rename; phrases not sent stay
+        r = con.execute("SELECT name, weight, phrases FROM lanes WHERE id='x'").fetchone()
+        assert (r["name"], r["weight"], r["phrases"]) == ("X renamed", 6, '["a"]'), dict(r)
+        cfg = p.config()
+        assert app.lane_state({"weight": 6, "active": 1}, cfg) == "extra" and app.lane_state({"weight": 9, "active": 0}, cfg) == "off"
+        page_ = app.v_search(con, {})
+        for part in ("id=lanes", "id=where", "id=titles-include", "id=titles-never", "id=search", "id=history", "data-state"):
+            assert part in page_, part
+        assert "-engineer" not in page_.split("id=titles")[1].split("</section>")[0]
+        rep = app.v_report(con, {})
+        assert "id=funnel" in rep and "id=spend" in rep and "id=searches" not in rep and "last 30 days" in rep
+    finally:
+        os.environ["RADAR_HOME"] = keep_home
+        profile.activate(keep)
+    print("title words and lanes check passed")
 
 
 
@@ -635,11 +716,16 @@ def test_apply_tracker():
         pipeline.feedback(con, "j0", "applied")
         r = con.execute("SELECT stage, follow_up_at, applied_at FROM jobs WHERE id='j0'").fetchone()
         assert r["stage"] == "applied" and 9 < (r["follow_up_at"] - r["applied_at"]) / 86400 < 11
-        pipeline.track(con, "j0", "rejected", "no luck")
-        assert con.execute("SELECT follow_up_at FROM jobs WHERE id='j0'").fetchone()[0] is None
+        pipeline.track(con, "j0", "rejected", "no luck")                 # a finished stage keeps its date, for an Undo
+        assert con.execute("SELECT follow_up_at FROM jobs WHERE id='j0'").fetchone()[0] == r["follow_up_at"]
         pipeline.feedback(con, "j4", "restore")
         assert con.execute("SELECT status FROM jobs WHERE id='j4'").fetchone()[0] == "scored"
-        assert settings.avoid_company(p, con, "j0") == 1                      # 'ACME' leaves the radar with 'Acme GmbH'
+        undo = {}
+        assert settings.avoid_company(p, con, "j0", undo) == 1                # 'ACME' leaves the radar with 'Acme GmbH'
+        assert undo["added"] and undo["was"] == {"j1": "scored"} and "Acme GmbH" in settings.load_answers(p)["avoid"]   # shown where it is changed
+        settings.unavoid_company(p, con, undo["name"], undo["added"], undo["was"])  # its Undo: off the list, the role back
+        assert "Acme" not in settings.load_answers(p)["avoid"] and con.execute("SELECT status FROM jobs WHERE id='j1'").fetchone()[0] == "scored"
+        assert settings.avoid_company(p, con, "j0") == 1
         assert pipeline.rule_check({**p.config(), "rules": {**p.config()["rules"]}}, {"company": "acme ltd", "title": "Designer",
                                     "location": "Remote", "remote": True, "description": ""}) == "avoid-list company"
         cfg = p.config()
@@ -676,7 +762,7 @@ def test_review_fixes():
         con.execute("INSERT INTO jobs(id,company,title,status,fit,rank,source,first_seen,lane,url) VALUES('a','Acme','T','saved',7,7,'',?,'x','javascript:alert(1)')", (now,))
         con.execute("INSERT INTO jobs(id,company,title,status,fit,rank,source,first_seen,lane) VALUES('b','B','T2','dismissed',7,7,'',?,'x')", (now - 60 * 86400,))
         con.commit()
-        assert "javascript:" not in app.card(con.execute("SELECT * FROM jobs WHERE id='a'").fetchone(), {})
+        assert "javascript:" not in app.v_job(con, "a")
         packet.build(con, p.config(), "a", log=lambda *_: None)
         pk = con.execute("SELECT * FROM packets WHERE job_id='a'").fetchone()
         ans = json.loads(pk["answers"])
@@ -689,7 +775,7 @@ def test_review_fixes():
         cfg["watchlist"] = {"greenhouse": ["acme"]}
         pipeline.freshness(con, cfg, [], [], log=lambda *_: None, live_check=False)
         assert con.execute("SELECT status FROM jobs WHERE id='a'").fetchone()[0] == "closed"
-        assert "Closed since you saved them" in app.v_saved(con, {})
+        assert "Closed since you saved them" in app.v_rush(con, {})
         pipeline.feedback(con, "a", "restore")
         assert con.execute("SELECT status FROM jobs WHERE id='a'").fetchone()[0] == "saved"
         pipeline.feedback(con, "b", "restore")
@@ -697,7 +783,7 @@ def test_review_fixes():
         assert con.execute("SELECT status FROM jobs WHERE id='b'").fetchone()[0] == "scored"
         pipeline.feedback(con, "a", "applied")
         pipeline.track(con, "a", follow_up_days=9999999)
-        app.v_saved(con, {})
+        app.v_applied(con, {})
         pipeline.feedback(con, "a", "unapply")
         r = con.execute("SELECT status, applied_at FROM jobs WHERE id='a'").fetchone()
         assert r["status"] == "saved" and r["applied_at"] is not None     # kept, so an Undo restores the application
@@ -1098,8 +1184,95 @@ def test_questions_and_follow_up():
     assert con.execute("SELECT follow_up_at FROM jobs WHERE id='a1'").fetchone()[0] == at
     pipeline.track(con, "a1", follow_up_on="")                            # empty: no reminder
     assert con.execute("SELECT follow_up_at FROM jobs WHERE id='a1'").fetchone()[0] is None
-    page = app.v_saved(con, {})
+    page = app.v_applied(con, {})
     assert "type=date" in page and "Each field saves when you leave it" in page
+
+
+def test_profile_answers_and_fact_edits():
+    """Profile: a field about you is asked once however many forms ask it, roles already sent are not asked,
+    "Skip this field" stores no text, an answer is corrected in place; a fact is edited in your words with a dated
+    copy kept first, and Undo puts the file back only when nothing changed it since."""
+    import time as _t
+    from radar import settings
+    keep_home, keep = os.environ["RADAR_HOME"], profile.active()
+    fresh = Path(tempfile.mkdtemp())
+    os.environ["RADAR_HOME"] = str(fresh)
+    shutil.copytree(FIX / "tester", fresh / "tester")
+    p = profile.activate(profile.Profile("tester"))
+    try:
+        con = db.connect()
+        now = _t.time()
+        for jid, st in (("s1", "saved"), ("s2", "saved"), ("a1", "applied")):
+            con.execute("INSERT INTO jobs(id,company,title,status) VALUES(?,?,?,?)", (jid, f"Co {jid}", "Designer", st))
+            con.execute("INSERT INTO packets(job_id,created,status,answers) VALUES(?,?,?,?)", (jid, now, "draft", json.dumps(
+                [{"field": "City (text)", "answer": "", "status": "gap"}, {"field": "Why us?", "answer": "", "status": "gap"}])))
+        rows = [("s1", "City", 0), ("s2", "City *", 0), ("a1", "City", 0), ("s1", "Why us?", 0), ("s2", "Address", 0), ("s1", "Password", 0)]
+        for jid, field, reuse in rows:
+            con.execute("INSERT INTO questions(job_id,field,question,reusable,created) VALUES(?,?,?,?,?)", (jid, field, "?", reuse, now))
+        con.execute("INSERT INTO questions(job_id,field,question,answer,reusable,created,answered) VALUES('s2','Pronouns','?','Leave blank',0,?,?)", (now, now))
+        con.commit()
+        con.close()
+        con = db.connect()                                    # start-up: City and Address are asked once; "Leave blank" is a skip
+        assert con.execute("SELECT answer, skipped FROM questions WHERE field='Pronouns'").fetchone()[:] == ("", 1)
+        groups = dict(app.ask_groups(con))
+        assert set(groups) == {"city", "why us?", "address"} and len(groups["city"]) == 2   # the applied role's City is not asked
+        ids = [r["id"] for r in groups["city"]]
+        packet.answer(con, ids[0], "Bucharest", every=True)            # one answer closes the same field on every other form
+        assert {r[0] for r in con.execute("SELECT answer FROM questions WHERE field LIKE 'City%' AND job_id!='a1'")} == {"Bucharest"}
+        assert con.execute("SELECT answer FROM questions WHERE job_id='a1'").fetchone()[0] is None          # a sent role is left as it was
+        a2 = json.loads(con.execute("SELECT answers FROM packets WHERE job_id='s2'").fetchone()[0])
+        assert a2[0]["answer"] == "Bucharest" and a2[0]["status"] == "from you"
+        assert json.loads(con.execute("SELECT answers FROM packets WHERE job_id='a1'").fetchone()[0])[0]["answer"] == ""
+        why = groups["why us?"][0]["id"]
+        packet.answer(con, why, "", skip=True)                        # skipped: no text, nothing to copy, not asked
+        r = con.execute("SELECT answer, skipped FROM questions WHERE id=?", (why,)).fetchone()
+        assert (r["answer"], r["skipped"]) == ("", 1) and "Why us?" not in packet.known_answers(con, "s1")
+        pk = con.execute("SELECT * FROM packets WHERE job_id='s1'").fetchone()
+        assert app.packet_state(pk, None)[0] == "ready" and "Left blank on purpose: Why us?" in app.answers_part(pk)
+        packet.reopen(con, why)                                       # Undo of a skip: asked again
+        assert "why us?" in dict(app.ask_groups(con))
+        packet.answer(con, ids[0], "Bucharest, Romania")              # corrected in place: every form that took it follows
+        assert {r[0] for r in con.execute("SELECT answer FROM questions WHERE field LIKE 'City%' AND job_id!='a1'")} == {"Bucharest, Romania"}
+        html_ = app.answers_section(con)
+        assert "Use this for every application" in html_ and "Skip this field" in html_ and "Bucharest, Romania" in html_
+        assert "Keep as a fact" not in html_ and "Leave blank" not in html_ and "Password" not in html_.split("<h3 id=standing>")[0]
+        # facts: edit in your words, a dated copy first, Undo only over an unchanged file
+        before = p.facts_path.read_text()
+        settings.BACKUPS.clear()
+        new = settings.edit_fact(p, "acme-ds", {"text": "Built the design system, so 4 teams shipped screens twice as fast."})
+        f = facts.load(p.facts_path)["by_id"]["acme-ds"]
+        assert new and f["text"].startswith("Built the design system") and "corrected in Job Radar on" in f["source"]
+        assert len(settings.BACKUPS) == 1 and settings.BACKUPS[0].read_text() == before and settings.BACKUPS[0].parent == p.data
+        assert settings.edit_fact(p, "acme-ds", {"text": f["text"]}) == {}                     # nothing changed: nothing written
+        try:
+            settings.edit_fact(p, "acme-ds", {"text": "  "})
+            raise AssertionError("an empty line must be refused")
+        except ValueError:
+            pass
+        sha = settings.facts_sha(p.facts_path)
+        settings.undo_facts(p, settings.BACKUPS[0].name, sha)
+        assert p.facts_path.read_text() == before
+        settings.BACKUPS.clear()
+        settings.remove_facts(p.facts_path, {"role-acme"})
+        bk, sha = settings.BACKUPS[0].name, settings.facts_sha(p.facts_path)
+        settings.edit_fact(p, "lang", {"text": "Romanian, English (C2)"})                    # a later change: the older Undo is refused
+        try:
+            settings.undo_facts(p, bk, sha)
+            raise AssertionError("Undo over a later change must be refused")
+        except ValueError:
+            pass
+        try:
+            settings.undo_facts(p, "../config.toml", sha)
+            raise AssertionError("only a facts copy can be restored")
+        except ValueError:
+            pass
+        page_ = settings.facts_section(p) + settings.held_section(p) + settings.documents_section(p)
+        assert "id=ffind" in page_ and "Where these came from" in page_ and "Copy the request" in page_
+        con.close()
+    finally:
+        os.environ["RADAR_HOME"] = keep_home
+        profile.activate(keep)
+    print("profile answers and fact edits check passed")
 
 
 def test_resume_layout_and_tailored_lines():
@@ -1120,12 +1293,135 @@ def test_resume_layout_and_tailored_lines():
     assert t["headline"]["text"] == "Designer · systems" and "summary" not in t and t["salutation"] == "Dear Ana Pop,"
     assert packet.tailor({"salutation": "Hi <b>x</b>"}, valid) == {}                 # odd greetings fall back to the team
     h = facts.render_html(fx, ["r", "b", "sum", "edu"], tailored=packet.shown(t))
-    assert "Designer · systems" in h and "Stock line" not in h and "Stock summary." in h and "<img" not in h
-    assert "<b>BSc in X</b></span><span class=d>2012–2017</span>" in h
+    assert "<b>Designer</b><span class=sep> · </span>systems" in h and "Stock line" not in h and "Stock summary." in h and "<img" not in h
+    assert "<h3><b>BSc in X</b></h3><p class=dates>2012–2017</p>" in h
     letter = facts.render_letter_html(fx, ["Para."], "Acme", "Designer", **packet.letter_extras(t))
     assert "Dear Ana Pop," in letter and "Application for Designer" in letter
     assert "Dear Acme team," in facts.render_letter_html(fx, ["Para."], "Acme", "Designer")
     assert "Pronouns: he/him" in facts.profile_text({**fx, "person": {**fx["person"], "pronouns": "he/him"}})
+
+
+def test_wwr_feed():
+    rss = """<?xml version="1.0"?><rss><channel>
+<item><title>MetaMask: Product Designer, Money</title><region>Anywhere in the World</region><link>https://weworkremotely.com/remote-jobs/a</link>
+<pubDate>Tue, 01 Dec 2026 06:03:41 +0000</pubDate><description>&lt;p&gt;Design &amp;amp; build&lt;/p&gt;</description></item>
+<item><title>Tilt: Staff Product Designer</title><region>USA Only</region><link>https://weworkremotely.com/remote-jobs/b</link><pubDate>x</pubDate></item>
+<item><title>Acme: UX Researcher</title><region>Europe Only</region><link>https://weworkremotely.com/remote-jobs/c</link></item>
+<item><title>Cata: Designer</title><region>Anywhere in the World</region><country>🇺🇸 United States of America</country><link>https://weworkremotely.com/remote-jobs/d</link></item>
+</channel></rss>"""
+    old = sources.http_text
+    sources.http_text = lambda url, *a, **k: rss
+    try:
+        js = sources.wwr(("remote-design-jobs", "remote-design-jobs"))          # one feed twice: each job once
+    finally:
+        sources.http_text = old
+    assert [j["company"] for j in js] == ["MetaMask", "Tilt", "Acme", "Cata"] and js[0]["title"] == "Product Designer, Money"
+    assert js[3]["location"] == "United States of America (Remote)"                # a country tag beats WWR's default region
+    assert js[0]["posted"].startswith("2026-12-01") and js[1]["posted"] is None and "Design & build" in js[0]["description"]
+    cfg = P.config()
+    assert pipeline.rule_check(cfg, js[1]) == "location"                            # USA only: not where the tester lives
+    assert pipeline.rule_check(cfg, {**js[3], "posted": None}) == "location"
+    assert pipeline.rule_check(cfg, {**js[0], "posted": None}) is None             # anywhere in the world
+    assert sources.source_name("wwr") == "We Work Remotely"
+
+
+def test_remote_any_country():
+    from radar import llm
+    cfg = P.config()
+    us = {"title": "Product Designer", "company": "X", "location": "United States (Remote)", "remote": True, "posted": None,
+          "ext": {"countries": ["United States"], "must_live_in": True}}
+    onsite = {**us, "location": "Austin, TX", "remote": False, "ext": {}}
+    cfg["rules"]["remote_any_country"] = False
+    assert pipeline.rule_check(cfg, us) == "location"
+    cfg["rules"]["remote_any_country"] = True
+    assert pipeline.rule_check(cfg, us) is None                                     # remote from any country passes
+    assert pipeline.rule_check(cfg, {**us, "ext": {"place_is_residence": True, "place": "USA"}}) is None
+    assert pipeline.rule_check(cfg, onsite) == "location"                           # on-site elsewhere still does not
+    plain, anyc = llm.score_system("p", [], ["full"]), llm.score_system("p", [], ["full"], any_country=True)
+    assert llm.ANY_COUNTRY[0] in plain and llm.ANY_COUNTRY[1] in anyc and llm.ANY_COUNTRY[0] not in anyc
+
+
+def test_rules_recheck_and_board_age():
+    import datetime as d
+    cfg = P.config()
+    old = (d.datetime.now(d.timezone.utc) - d.timedelta(days=90)).isoformat()
+    j = {"title": "Senior Product Designer", "company": "X", "location": "Copenhagen, Denmark", "remote": False, "posted": old}
+    assert pipeline.rule_check(cfg, {**j, "source": "himalayas"}) == "too old"
+    assert pipeline.rule_check(cfg, {**j, "source": "ashby:x"}) is None             # still on the company's board: open
+    assert pipeline.board_queries({"sources": {"queries": [f"q{i}" for i in range(12)]}}) == [f"q{i}" for i in range(12)]
+    con = fresh_con()                                                               # a row a rule dropped is checked again
+    jobs = [{**j, "source": "ashby:x", "url": "https://jobs.ashbyhq.com/x/1", "description": "Design our product.", "ext": {}}]
+    path = HOME / "recheck.json"
+    path.write_text(json.dumps(jobs))
+    pipeline.run(con, cfg, fixture=str(path), log=lambda *_: None)
+    jid = con.execute("SELECT id FROM jobs").fetchone()[0]
+    con.execute("UPDATE jobs SET status='filtered', filter_reason='too old', fit=NULL, first_seen=? WHERE id=?",
+                (d.datetime.now().timestamp() - 40 * 86400, jid))                  # as an older rule left it, 40 days ago
+    con.commit()
+    pipeline.run(con, cfg, fixture=str(path), log=lambda *_: None)
+    pipeline.freshness(con, cfg, [], [], live_check=False)                        # a rescued card is new today, not an old card
+    row = con.execute("SELECT status, filter_reason, fit FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert row["status"] != "filtered" and row["filter_reason"] is None and row["fit"] is not None, dict(row)
+
+
+def test_language_and_place_audit_cases():
+    sp = "romanian english"
+    gate = lambda t: pipeline.language_gate({"title": "Designer", "description": t}, sp)
+    for t in ("We have a strong position in the Swedish market.", "Fluent English. Swedish is not required.",
+              "Excellent English; Swedish is a plus.", "We build native apps for our Swedish and Norwegian customers.",
+              "Our working language is English; Swedish is welcome but not required."):
+        assert gate(t) == "", t
+    for t, lang in (("Swedish is essential.", "Swedish"), ("Fluent Swedish and English.", "Swedish"),
+                    ("You speak fluent written and spoken Swedish.", "Swedish"), ("Fluency in English & French", "French"),
+                    ("Fluent German is required, French is a plus.", "German"), ("German language skills (required).", "German"),
+                    ("Native speaker of German.", "German"), ("Excellent communication skills in German.", "German"),
+                    ("You must be fluent in German, as our customers do not speak English.", "German")):
+        assert gate(t) == lang, t
+    sv = "Vi söker en designer till vårt team och du kommer att arbeta med att ta fram nya lösningar för våra kunder. " * 3
+    assert gate(sv) == "Swedish" and gate(sv + " Engelska används som arbetsspråk.") == ""   # written in Swedish, English at work
+    assert gate(sv + " English is not our working language.") == "Swedish"
+    assert gate(sv + " Vårt koncernspråk är svenska, men engelska används i vissa projekt.") == "Swedish"
+    cfg = P.config()
+    cfg["rules"]["remote_any_country"] = False
+    j = lambda **k: {"title": "Product Designer", "company": "x", "location": "", "remote": False, "posted": None, "source": "treg:h:x", **k}
+    assert pipeline.rule_check(cfg, j(location="Remote - EMEA (Remote)", remote=True, ext={"countries": ["United States"]})) is None
+    assert pipeline.rule_check(cfg, j(source="remoteok", remote=True, ext={"place_is_residence": True, "place": "Fully Remote"})) is None
+    assert pipeline.rule_check(cfg, j(source="remoteok", remote=True, ext={"place_is_residence": True, "place": "San Francisco"})) == "location"
+
+
+def test_role_written_lines():
+    by_id = {"r": {"id": "r", "kind": "role", "title": "Product Designer", "org": "A", "start": "2023", "end": "2026"},
+             "b": {"id": "b", "kind": "bullet", "parent": "r", "text": "Grew the user base from 2M to over 9M; deposits of $3M in a week."},
+             "s": {"id": "s", "kind": "summary", "text": "x"}}
+    assert packet.numbers("2 million, 9M, $3M, 55%") == {("", 2e6), ("", 9e6), ("", 3e6), ("%", 55.0)}
+    assert packet.bullet_ok("b", "Grew a payments product from 2 million to over 9M people.", by_id)
+    assert packet.bullet_ok("b", "Launched in 2023 and grew it to over 9M people.", by_id)         # the role's own years
+    assert not packet.bullet_ok("b", "Grew it to 12M people.", by_id)                               # a number the fact does not give
+    assert not packet.bullet_ok("s", "Grew it.", by_id) and not packet.bullet_ok("nope", "x", by_id)
+    t = packet.tailor({"bullets": [{"fact_id": "b", "text": "Grew a payments product from 2M to over 9M people."},
+                                   {"fact_id": "b2", "text": "Made up."}]}, set(by_id), by_id)
+    assert t == {"bullets": {"b": "Grew a payments product from 2M to over 9M people."}, "kept_as_fact": 1}
+    assert packet.numbers("Web3 B2B 3D") == set()                                      # digits inside words are not numbers
+    assert not packet.bullet_ok("b", "Led 3 designers on it.", {**by_id, "b": {**by_id["b"], "text": "A Web3 app took $3M."}})
+    by_ctx = {**by_id, "r": {**by_id["r"], "context": "A finance group used by over 9M people."},
+              "b": {**by_id["b"], "text": "Designed the deposit flow."}}
+    assert packet.bullet_ok("b", "Designed the deposit flow for finance apps used by over 9M people.", by_ctx)   # the role's context counts
+    fx = {"person": {"name": "T", "photo": ""}, "variants": {}, "fact": list(by_id.values()), "by_id": by_id}
+    h = facts.render_html(fx, ["r", "b"], tailored=packet.shown(t))
+    assert "Grew a payments product" in h and "deposits of $3M" not in h
+
+
+def test_cv_header_and_thesis():
+    fx = {"person": {"name": "Ana Pop", "headline": "Designer", "email": "a@x.com", "phone": "+40 700 000 000", "photo": "",
+                     "links": ["linkedin.com/in/ana", "ana.design", "ana.design/blog", "github.com/ana"]}, "fact": [], "by_id": {}}
+    h = facts._header(fx)
+    labels = re.findall(r"<span class=k>(\w+)</span>", h)
+    assert labels == ["Portfolio", "Writing", "LinkedIn", "GitHub", "Email", "Phone"], labels   # work links first
+    assert "href='mailto:a@x.com'" in h and "href='tel:+40700000000'" in h and "href='https://ana.design'" in h
+    assert facts._thesis("Faculty X, University Y. Thesis: The adapted individual; research on autonomy") == \
+        ("Faculty X, University Y", "Thesis: The adapted individual")
+    assert facts._sentences("Product designer. Grew it to 9M users. Built $3M deposits.") == \
+        ["Product designer.", "Grew it to 9M users.", "Built $3M deposits."]
 
 
 if __name__ == "__main__":          # without pytest: every check, in file order

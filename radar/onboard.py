@@ -699,7 +699,7 @@ def build(name, files, ans, keys, log=print, port=None, keep_config=False):
                 TARGET_SCHEMA, "onboard-target", effort="medium", max_tokens=8000))
             cfg = config_from_answers(ans, target, port, dcfg)
         config_text = "" if keep_config else (f"# Settings for {name}, made by `radar init` on {today}. Shared defaults are in radar/defaults.toml;\n"
-                       "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Lanes page.\n"
+                       "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Search tab (Kinds of work).\n"
                        "# Treg searches run when .env has TREG_TOKEN (set [treg] enabled = false here to stop them).\n\n"
                        + tomlw.dumps(cfg, table_arrays=("lanes",)))
         if keep_config and p.facts_path.exists():          # a rebuild keeps what only the person said (their direction)
@@ -794,7 +794,7 @@ def write_profile(name, data, update=False, log=print):
         port = _free_port(name)
         cfg = config_from_answers(ans, target, port, dcfg)
         config_text = (f"# Settings for {name}, made in Claude on {dt.date.today().isoformat()}. Shared defaults are in radar/defaults.toml;\n"
-                       "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Lanes page.\n\n"
+                       "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Search tab (Kinds of work).\n\n"
                        + tomlw.dumps(cfg, table_arrays=("lanes",)))
         tomllib.loads(config_text)
     facts, notes, unresolved = apply_check([dict(f) for f in draft["facts"]], check)

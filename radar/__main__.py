@@ -106,6 +106,10 @@ def main(argv):
     if cmd == "packet":
         packet.build(con, cfg, argv[1])
         return 0
+    if cmd == "uicheck":                # every screen against the UI and UX rules (radar/uicheck.py); exit 1 on problems
+        from . import uicheck
+        found = uicheck.run(db.reader(), browser="--no-browser" not in argv)
+        return 1 if any(found.values()) else 0
     if cmd == "check":
         fx = facts.load()
         probs = facts.check(fx)
@@ -301,7 +305,7 @@ def refresh_agents(p, cfg):
             schedule(p, argv)
             if subprocess.run(["launchctl", "load", str(Path.home() / f"Library/LaunchAgents/{_label(p, '')}.plist")],
                               capture_output=True).returncode:
-                print("Could not restart the daily search; press 'Run search now' on the page until it is set up again.")
+                print("Could not restart the daily search; press “Search now” on the Radar until it is set up again.")
                 continue
         print(f"Updated the {'background page' if kind else 'daily search'} for this folder.")
 

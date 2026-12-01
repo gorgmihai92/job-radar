@@ -118,7 +118,8 @@ def standing(cfg, fx=None):
 
 
 def known_answers(con, job_id, cfg=None, fx=None):
-    rows = con.execute("SELECT field, answer FROM questions WHERE answer IS NOT NULL AND (job_id=? OR reusable=1) ORDER BY answered",
+    rows = con.execute("SELECT field, answer FROM questions WHERE answer IS NOT NULL AND answer != '' AND (job_id=? OR reusable=1) "
+                       "ORDER BY answered",
                        (job_id,)).fetchall()
     out = dict(standing(cfg or {}, fx))
     out.update({r["field"]: r["answer"] for r in rows})
@@ -198,7 +199,9 @@ def build(con, cfg, job_id, log=print, pasted=None, step=lambda *a, **k: None):
             a["draft"], a["answer"], a["status"] = a["answer"], "", "gap"
             a["question_for_candidate"] = a["question_for_candidate"] or f"Please confirm or write the answer for: {a['field']}"
     step("pdf", "résumé and cover letter")
-    tailored = tailor(out, valid)
+    tailored = tailor(out, valid, fx["by_id"])
+    if tailored.get("kept_as_fact"):
+        log(f"résumé: {tailored['kept_as_fact']} written line(s) did not match their fact's numbers; the fact's own words are used")
     ids = facts.select(fx, out["variant"], out["resume_fact_ids"])
     if tailored.get("summary"):        # the summary written for this role replaces the stock one
         ids = [i for i in ids if fx["by_id"][i].get("kind") != "summary"]
@@ -226,6 +229,17 @@ def build(con, cfg, job_id, log=print, pasted=None, step=lambda *a, **k: None):
                                     "why": "Its page has words like “no longer accepting applications”. Check it in the browser before you apply."})
 
     step("save", "")
+    once = {field_key(r["field"]): r for r in con.execute("SELECT field, answer, skipped FROM questions WHERE reusable=1 "
+                                                          "AND answer IS NOT NULL ORDER BY answered")}
+    st = (cfg or {}).get("standing", {})
+    for a in out["answers"]:              # a field you answered once, or set as a standing answer, is never asked again
+        k, sk = field_key(a["field"]), standing_key(a["field"])
+        if a["status"] == "gap" and k in once:
+            a.update(answer=once[k]["answer"], status="skipped" if once[k]["skipped"] else "from you")
+            a.pop("draft", None)
+        elif a["status"] == "gap" and sk and str(st.get(sk, "")).strip():
+            a.update(answer=str(st[sk]).strip(), status="from you")
+            a.pop("draft", None)
     for a in out["answers"]:
         if a["status"] == "gap" and a["question_for_candidate"] and not not_a_question(a["field"]):
             exists = con.execute("SELECT 1 FROM questions WHERE job_id=? AND field=?", (job_id, a["field"])).fetchone()
@@ -260,24 +274,70 @@ def file_base(fx, job, job_id):
     return f"{name}-{part(job['company'], 30) or 'Company'}-{str(job_id)[:6]}"
 
 
-def tailor(out, valid):
+def tailor(out, valid, fx_by_id=None):
     """The headline, summary and salutation written for this role. A headline or summary is kept only
     with real fact ids behind it and within its length; else the résumé uses the stock lines."""
     t = {}
-    for key, most in (("headline", 90), ("summary", 420)):
+    for key, most in (("headline", 90), ("summary", 330)):
         x = out.get(key) or {}
         text = " ".join(str(x.get("text", "")).split())
         if facts.tailored_ok({**x, "text": text}, valid) and len(text) <= most:
             t[key] = {"text": text, "fact_ids": list(x["fact_ids"])}
+    lines, kept_as_fact = {}, 0
+    for b in out.get("bullets") or []:
+        fid, text = str(b.get("fact_id", "")), " ".join(str(b.get("text", "")).split())
+        if bullet_ok(fid, text, fx_by_id):
+            lines[fid] = text
+        else:
+            kept_as_fact += 1
+    if kept_as_fact:
+        t["kept_as_fact"] = kept_as_fact      # written lines that failed the check: the fact's own words are used
+    if lines:
+        t["bullets"] = lines
     sal = " ".join(str(out.get("salutation", "")).split())
     if re.fullmatch(r"Dear [^<>\n]{2,60},?", sal):
         t["salutation"] = sal
     return t
 
 
+NUM = re.compile(r"(?<![\w.,])(\d[\d,]*(?:\.\d+)?)(?:\s*(%|million\b|billion\b|thousand\b)|(k|m|bn?)\b)?(?![\w])", re.I)   # not Web3, B2B, 3D
+SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+
+
+def numbers(text):
+    """Every number in a text as a value: "2M", "2 million" and "2,000,000" are one number; "55%" stays a share."""
+    out = set()
+    for n, unit, short in NUM.findall(str(text or "")):
+        try:
+            v = float(n.replace(",", ""))
+        except ValueError:
+            continue
+        u = (unit or short or "").lower()
+        out.add(("%", v) if u == "%" else ("", v * SCALE.get(u, 1)))
+    return out
+
+
+def bullet_ok(fid, text, by_id):
+    """A résumé line written for one role is used only when it rewrites a real bullet, stays short,
+    and every number in it is a number its fact (or the fact's role) gives."""
+    f = (by_id or {}).get(fid)
+    if not f or f.get("kind") != "bullet" or not text or len(text) > 260:
+        return False
+    role = by_id.get(f.get("parent")) or {}
+    years = " ".join(re.findall(r"\b(?:19|20)\d\d\b", f"{role.get('start', '')} {role.get('end', '')}"))   # the role's years only
+    src = " ".join([f.get("text", ""), str(role.get("title", "")), str(role.get("org", "")), str(role.get("context", "")), years])
+    if re.search(r"\b(?:doubled|tripled|halved|quadrupled)\b", text, re.I) and not re.search(r"\b(?:doubled|tripled|halved|quadrupled)\b", src, re.I):
+        return False                          # a change in words is a number too
+    return numbers(text) <= numbers(src)
+
+
 def shown(tailored):
-    """{"headline": text, "summary": text} for the renderer."""
-    return {k: v["text"] for k, v in (tailored or {}).items() if isinstance(v, dict)}
+    """{"headline": text, "summary": text, "bullets": {id: text}} for the renderer."""
+    t = tailored or {}
+    out = {k: v["text"] for k, v in t.items() if isinstance(v, dict) and "text" in v and k in ("headline", "summary")}
+    if t.get("bullets"):
+        out["bullets"] = dict(t["bullets"])
+    return out
 
 
 def letter_extras(tailored):
@@ -312,9 +372,50 @@ def not_a_question(field):
 
 
 def _reusable(field):
-    """Answers that are the same for every application are asked once."""
+    """Fields about you, the same in every application: asked once, and the answer fills every packet."""
     return bool(re.search(r"salary|compensation|notice|start date|visa|sponsor|relocat|work authori|pronoun|linkedin|website|portfolio"
-                          r"|address|city|state|province|postal|zip|country|phone", field, re.I))
+                          r"|address|city|state|province|postal|zip|country|phone|hear about|how did you (hear|find)", field, re.I))
+
+
+def field_key(field):
+    """One form field however a form writes it: "City *", "city (text)" and "City" are one question."""
+    f = re.sub(r"\s*\((text|select|textarea)\)\s*$", "", str(field or "")).strip().rstrip("*:").strip()
+    return " ".join(f.lower().split())
+
+
+STANDING_FOR = [("notice", r"notice"), ("start", r"start date|earliest start|available to start|availability"),
+                ("salary", r"salary|compensation|pay expectation"), ("heard", r"hear about|how did you (hear|find)"),
+                ("sponsorship", r"sponsor|visa")]
+
+
+def standing_key(field):
+    """The standing answer a form field asks for ("Salary expectations" -> "salary"), or ''."""
+    return next((k for k, pat in STANDING_FOR if re.search(pat, str(field or ""), re.I)), "")
+
+
+def reflag(con):
+    """Open questions about you asked before a field joined the asked-once list: asked once from now on.
+    And "Leave blank", once saved as an answer's text, becomes what it meant: skipped."""
+    ids = [r["id"] for r in con.execute("SELECT id, field FROM questions WHERE answer IS NULL AND reusable=0") if _reusable(r["field"])]
+    if ids:
+        con.execute(f"UPDATE questions SET reusable=1 WHERE id IN ({','.join('?' * len(ids))})", ids)
+    blank = con.execute("SELECT id, job_id, field FROM questions WHERE answer='Leave blank'").fetchall()
+    for r in blank:
+        con.execute("UPDATE questions SET answer='', skipped=1 WHERE id=?", (r["id"],))
+        _fill_packets(con, [r["job_id"]], field_key(r["field"]), "", "skipped")
+    if ids or blank:
+        con.commit()
+    return len(ids)
+
+
+SENT = ("applied", "dismissed", "closed", "filtered")     # roles past applying: their open questions are not asked
+
+
+def open_questions(con):
+    """The questions still worth asking: unanswered, not a password or search box, and for a role you may still apply to."""
+    rows = con.execute("SELECT q.*, j.title, j.company, j.status AS job_status FROM questions q LEFT JOIN jobs j ON j.id=q.job_id "
+                       "WHERE q.answer IS NULL ORDER BY q.created, q.id").fetchall()
+    return [r for r in rows if not not_a_question(r["field"]) and (r["job_status"] or "") not in SENT]
 
 
 def update_letter(con, job_id, text):
@@ -340,24 +441,57 @@ def update_letter(con, job_id, text):
     return path
 
 
-def answer(con, qid, text):
-    q = con.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
-    if not q:
-        raise KeyError(qid)
-    con.execute("UPDATE questions SET answer=?, answered=? WHERE id=?", (text, time.time(), qid))
-    # put the answer straight into every open packet that asks the same field
-    targets = [q["job_id"]] if not q["reusable"] else [r["job_id"] for r in con.execute("SELECT job_id FROM packets WHERE status='draft'")]
-    for jid in targets:
+def _fill_packets(con, job_ids, key, text, status):
+    """Write an answer into the packets of these roles wherever their form asks the same field."""
+    for jid in job_ids:
         p = con.execute("SELECT answers FROM packets WHERE job_id=?", (jid,)).fetchone()
         if not p or not p["answers"]:
             continue
         ans = json.loads(p["answers"])
+        hit = False
         for a in ans:
-            if a["field"].strip().lower() == q["field"].strip().lower():
-                a.update(answer=text, status="from you")
+            if field_key(a.get("field")) == key:
+                a.update(answer=text, status=status)
                 a.pop("draft", None)
-        con.execute("UPDATE packets SET answers=? WHERE job_id=?", (json.dumps(ans), jid))
-        if q["reusable"] and jid != q["job_id"]:
-            con.execute("UPDATE questions SET answer=?, answered=? WHERE job_id=? AND lower(field)=lower(?) AND answer IS NULL",
-                        (text, time.time(), jid, q["field"]))
+                hit = True
+        if hit:
+            con.execute("UPDATE packets SET answers=? WHERE job_id=?", (json.dumps(ans), jid))
+
+
+def answer(con, qid, text, skip=False, every=None):
+    """Your answer to a form question. skip: the field stays blank on purpose (no text is stored).
+    every: use it for every application (None keeps the question's own setting). An answer for every application
+    closes the same open question on every other form and fills every packet still to send.
+    -> how many other forms it filled."""
+    q = con.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+    if not q:
+        raise KeyError(qid)
+    text = "" if skip else str(text or "").strip()
+    if not skip and not text:
+        raise ValueError("Write an answer first, or skip the field.")
+    reusable = int(bool(q["reusable"] if every is None else every))
+    now, key = time.time(), field_key(q["field"])
+    con.execute("UPDATE questions SET answer=?, answered=?, skipped=?, reusable=? WHERE id=?", (text, now, int(skip), reusable, qid))
+    status = "skipped" if skip else "from you"
+    jobs, others = [q["job_id"]], 0
+    if reusable:
+        for r in con.execute("SELECT q.id, q.job_id, q.field, q.answer, q.reusable FROM questions q LEFT JOIN jobs j ON j.id=q.job_id "
+                             "WHERE q.id != ? AND COALESCE(j.status,'') NOT IN ('applied','dismissed','closed','filtered')", (qid,)).fetchall():
+            if field_key(r["field"]) == key and (r["answer"] is None or r["reusable"]):
+                con.execute("UPDATE questions SET answer=?, answered=?, skipped=?, reusable=1 WHERE id=?", (text, now, int(skip), r["id"]))
+                others += r["answer"] is None
+        jobs = [r[0] for r in con.execute("SELECT job_id FROM packets p JOIN jobs j ON j.id=p.job_id WHERE p.status='draft' "
+                                          "AND j.status NOT IN ('applied','dismissed','closed','filtered')")] + [q["job_id"]]
+    _fill_packets(con, dict.fromkeys(jobs), key, text, status)
+    con.commit()
+    return others
+
+
+def reopen(con, qid):
+    """Undo of a skip: the question is open again and the packet asks for it again."""
+    q = con.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+    if not q:
+        raise KeyError(qid)
+    con.execute("UPDATE questions SET answer=NULL, answered=NULL, skipped=0 WHERE id=?", (qid,))
+    _fill_packets(con, [q["job_id"]], field_key(q["field"]), "", "gap")
     con.commit()

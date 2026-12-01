@@ -94,9 +94,12 @@ def ashby(slug):
 # ---- free boards (no key; their terms ask for a visible credit and their own job links, which the cards keep) ----
 # Researched 28 Nov 2026: Himalayas (personal use allowed, credit and applicationLink), Jobicy (credit, Jobicy URL),
 # Remote OK (credit, link back), JobTech / Arbetsförmedlingen (ads are CC0). Remotive and Arbeitnow ignore their own
-# filters and had no design roles; We Work Remotely's terms could not be read; Working Nomads only has an internal API.
+# filters and had no design roles; Working Nomads only has an internal API.
+# We Work Remotely, read 1 Dec 2026 in a browser: its terms grant a personal right to access and use what it makes
+# available and say nothing against feeds or automated reading; robots.txt allows the category RSS feeds, which the
+# site lists in its footer. Read once a day, each job keeps its WWR link.
 
-SOURCE_NAMES = {"himalayas": "Himalayas", "jobicy": "Jobicy", "remoteok": "Remote OK", "jobtech": "Arbetsförmedlingen",
+SOURCE_NAMES = {"himalayas": "Himalayas", "jobicy": "Jobicy", "remoteok": "Remote OK", "jobtech": "Arbetsförmedlingen", "wwr": "We Work Remotely",
                 "greenhouse": "the company's careers page", "lever": "the company's careers page", "ashby": "the company's careers page",
                 "treg": "Hirebase"}
 
@@ -188,6 +191,53 @@ def remoteok(tag="design"):
             description=strip_html(_txt(j.get("description"))), posted=str(j.get("date") or "") or None, salary=None,
             ext={"place_is_residence": True, "place": loc},
         ))
+    return out
+
+
+def http_text(url, headers=None, timeout=30):
+    req = urllib.request.Request(url, headers={**UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def wwr(categories=("remote-design-jobs", "remote-product-jobs")):
+    """We Work Remotely: remote jobs from its category RSS feeds. <region> says where the person must live
+    ("Anywhere in the World", "Europe Only", "USA Only"); titles read "Company: Title"."""
+    import email.utils
+    import xml.etree.ElementTree as ET
+    out, seen, last_err = [], set(), None
+    for cat in categories:
+        try:
+            root = ET.fromstring(http_text(f"https://weworkremotely.com/categories/{urllib.parse.quote(cat)}.rss"))
+        except Exception as e:           # keep what the other feeds found
+            last_err = e
+            continue
+        for it in root.iter("item"):
+            link = (it.findtext("link") or it.findtext("guid") or "").strip()
+            if not link or link in seen:
+                continue
+            seen.add(link)
+            head = html.unescape(it.findtext("title") or "")
+            company, _, title = head.partition(": ")
+            if not title:
+                company, title = "", head
+            region = (it.findtext("region") or "").strip()
+            place = re.sub(r"\s+only$", "", region, flags=re.I).replace("Anywhere in the World", "Anywhere")
+            countries = [re.sub(r"^[^\w]+", "", c).strip() for c in re.split(r"\s+and\s+|,", it.findtext("country") or "")]
+            countries = [c for c in countries if c]
+            if countries and place in ("", "Anywhere"):     # "Anywhere in the World" is WWR's default: a country tag is the real limit
+                place = ", ".join(countries)
+            try:
+                posted = email.utils.parsedate_to_datetime(it.findtext("pubDate") or "").isoformat()
+            except (TypeError, ValueError):
+                posted = None
+            out.append(dict(
+                source="wwr", company=company.strip(), title=title.strip(), location=f"{place or 'Remote'} (Remote)",
+                remote=True, url=link, description=strip_html(it.findtext("description") or ""), posted=posted, salary=None,
+                ext={"place_is_residence": True, "place": place, **({"countries": countries, "must_live_in": True} if countries else {})},
+            ))
+    if last_err and not out:
+        raise last_err
     return out
 
 

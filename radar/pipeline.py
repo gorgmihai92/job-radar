@@ -122,7 +122,7 @@ def place_text(location):
     return loc.lower() + ("".join(f" | {x}" for x in dict.fromkeys(extra)) if extra else "")
 
 
-REGION_WORDS = ("europe", "emea", "worldwide", "anywhere", "global", "eu")
+REGION_WORDS = ("europe", "emea", "worldwide", "anywhere", "global", "eu", "european union", "european", "eea")
 JUNIOR_WORDS = {"junior", "jr", "graduate", "trainee", "apprentice", "entry level", "entry-level", "associate"}
 JUNIOR_LEVELS = {"junior / associate", "entry-level", "entry level", "junior", "associate"}
 
@@ -141,25 +141,44 @@ LANGS = {
     "italian": (("italian", "italiano"), {"e", "il", "la", "per", "con", "che", "sono", "esperienza", "una", "nostro"}),
     "polish": (("polish", "polski", "polskiego"), {"i", "w", "z", "na", "do", "się", "jest", "oraz", "doświadczenie"}),
 }
-NEED = r"(?:fluen\w*|native|proficien\w*|business[- ]level|professional[- ]level|excellent|strong|good command of|full professional|mother tongue|c1|c2|b2)"
+NEED = r"(?:fluen\w*|proficien\w*|business[- ]level|professional[- ]level|good command of|full professional|mother tongue|c1|c2|b2)"
+LOOSE = r"(?:native|excellent|strong|very good|good)"   # need-words that also describe other things ("strong position in the Swedish market")
+BRIDGE = r"(?:written|spoken|verbal|oral|and|in|of|command|knowledge|skills|communication|language|speaker|level|proficiency)"
 MUST = r"(?:required|requirement|essential|a must|mandatory|necessary|needed|krävs|kreves|påkrævet|erforderlich|vorausgesetzt|obligatoire|exigé|indispensable|imprescindible)"
+OPTIONAL = re.compile(r"\b(?:not|isn't|isnt|without|plus|bonus|merit|meriterande|welcome|nice[- ]to[- ]have|preferred|preferably|advantage|"
+                      r"advantageous|optional|helpful|beneficial|asset|ej|inte|fördel|ikke|nicht|kein\w*)\b")
+WORK_LANG = r"(?:(?:working|corporate|company|official|business|office)\s+language|arbetsspråk\w*|koncernspråk\w*|arbeidsspråk\w*|arbejdssprog\w*)"
+ENGLISH_AT_WORK = re.compile(rf"\b(?:english|engelska|engelsk|englisch)\b[^.;:!?\n]{{0,60}}?{WORK_LANG}|{WORK_LANG}[^.;:!?\n]{{0,40}}?\b(?:english|engelska|engelsk)\b")
+OTHER_LANG = re.compile(r"\b(?:not|inte|ikke|nicht|svenska|swedish|norsk|norwegian|dansk|danish|suomi|finnish|deutsch|german|french|français|spanish|italian|dutch|polish)\b")
 
 
 def language_gate(j, speaks):
-    """-> the name of a language the posting needs and the person does not list, or ''. speaks: their languages, lower case."""
+    """-> the name of a language the posting needs and the person does not list, or ''. speaks: their languages, lower case.
+    Read part by part (a sentence split at commas and "but"): "Swedish is a plus", "Swedish is not required" and
+    "our Swedish customers" are not a need; an ad written in another language passes when it says English is the
+    working language (audit and review, 1 Dec 2026)."""
     text = f"{j.get('title') or ''}\n{j.get('description') or ''}"
     low = text.lower()
     words = re.findall(r"[a-zåäöæøéèêüßñçàìòùąćęłńóśźż]+", low)
+    parts = [p for c in re.split(r"[.;:!?\n•]+", low) for p in re.split(r",|\bbut\b|\bmen\b", c) if p.strip()]
+    english_at_work = any(not OTHER_LANG.search(m.group(0)) for m in ENGLISH_AT_WORK.finditer(low))
     for lang, (names, stops) in LANGS.items():
         if lang in speaks or any(n in speaks for n in names):
             continue
         alt = "|".join(re.escape(n) for n in names)
-        if re.search(rf"\b(?:english\s+(?:and/or|or)\s+(?:{alt})|(?:{alt})\s+(?:and/or|or)\s+english)\b", low):
-            continue                                   # either language will do
-        if re.search(rf"{NEED}\W+(?:\w+\W+){{0,4}}?(?:{alt})\b", low) or re.search(rf"\b(?:{alt})\b\W+(?:\w+\W+){{0,4}}?{MUST}", low) \
-                or re.search(rf"\b(?:flytande|god|goda|mycket goda)\s+(?:kunskaper\s+i\s+)?(?:{alt})\b", low):
-            return lang.capitalize()
-        if len(words) >= 40 and sum(w in stops for w in words) / len(words) >= 0.12:
+        for c in parts:
+            if not re.search(rf"\b(?:{alt})\b", c):
+                continue
+            if OPTIONAL.search(c) or re.search(rf"\bno\s+(?:{alt})\b", c):
+                continue                                   # "Swedish is a plus", "No Swedish needed"
+            if re.search(rf"\b(?:english\s+(?:and/or|or)\s+(?:{alt})|(?:{alt})\s+(?:and/or|or)\s+english)\b", c):
+                continue                                   # either language will do
+            if re.search(rf"{NEED}\W+(?:\w+\W+){{0,4}}?(?:{alt})\b", c) \
+                    or re.search(rf"\b{LOOSE}\W+(?:{BRIDGE}\W+){{0,4}}(?:{alt})\b", c) \
+                    or re.search(rf"\b(?:{alt})\b\W+(?:\w+\W+){{0,4}}?{MUST}", c) \
+                    or re.search(rf"\b(?:flytande|god|goda|mycket goda)\s+(?:kunskaper\s+i\s+)?(?:{alt})\b", c):
+                return lang.capitalize()
+        if not english_at_work and len(words) >= 40 and sum(w in stops for w in words) / len(words) >= 0.12:
             return lang.capitalize()                   # the ad itself is written in that language
     return ""
 
@@ -198,6 +217,12 @@ def title_ok(cfg, title):
     return not plus or any(_has(p, t) for p in plus)
 
 
+# Sources whose list holds only open jobs: a role still on a company's own board (or on Platsbanken) is open,
+# however long ago it was first published, so the age rule does not apply to them (audit, 1 Dec 2026).
+LISTED_IS_OPEN = {"greenhouse", "lever", "ashby", "jobtech", "treg"}   # treg: Hirebase is asked for jobs it saw since the last run
+RECHECK = ("location", "too old", "title filter", "excluded title word", "language")   # not company flood: the cap must hold
+
+
 def rule_check(cfg, j, now=None):
     """Return a reason string if the job breaks a hard rule, else None."""
     r = cfg["rules"]
@@ -212,7 +237,8 @@ def rule_check(cfg, j, now=None):
         return "excluded title word"
     if company_key(j["company"]) in {company_key(c) for c in r["avoid_companies"]} - {""}:
         return "avoid-list company"
-    if any(_word(w, loc) for w in r.get("exclude_location_words", [])):
+    anywhere = bool(j.get("remote") and r.get("remote_any_country"))   # remote from any country: where it asks you to live is shown, not a rule
+    if not anywhere and any(_word(w, loc) for w in r.get("exclude_location_words", [])):
         return "location"
     if j.get("remote") and not r.get("remote_ok", True):  # not looking for remote work
         return "location"
@@ -221,11 +247,11 @@ def rule_check(cfg, j, now=None):
         cs = {c.lower() for c in (j.get("ext") or {}).get("countries", [])}
         if (cs and not cs & only) or (not cs and not any(_word(c, loc) for c in only)):
             return "location"
-    if j.get("remote"):
+    if j.get("remote") and not anywhere:
         blocked = {c.lower() for c in r.get("remote_blocked_if_only", [])}
         countries = {c.lower() for c in (j.get("ext") or {}).get("countries", [])}
-        if countries:
-            if countries <= blocked:
+        if countries:     # a country tag drops it only when the text names no allowed place ("Remote - EMEA" + [US] stays)
+            if countries <= blocked and not any(_word(a, loc) for a in r["allow_locations"] if a != "remote"):
                 return "location"
         else:  # no country list (stored jobs, other sources): read the location text
             named = [c for c in blocked if _word(c, loc)]
@@ -234,17 +260,26 @@ def rule_check(cfg, j, now=None):
                 return "location"
     ext = j.get("ext") or {}
     allow = {a.lower() for a in r["allow_locations"]}
-    if j.get("remote") and ext.get("must_live_in") and ext.get("countries"):
+    if j.get("remote") and not anywhere and ext.get("must_live_in") and ext.get("countries"):
         cs = [str(c).lower() for c in ext["countries"]]          # the countries the person must live in
         if not any(c in allow or any(_word(a, c) for a in allow if a != "remote") for c in cs):
             return "location"
-    if j.get("remote") and ext.get("place_is_residence") and str(ext.get("place") or "").strip():
+    if j.get("remote") and not anywhere and ext.get("place_is_residence") and str(ext.get("place") or "").strip():
         place = place_text(str(ext["place"]))
-        if not (any(_word(w, place) for w in REGION_WORDS) or any(_word(a, place) for a in allow if a != "remote")):
-            return "location"
-    if not ((r["remote_ok"] and j.get("remote")) or any(_word(a, loc) for a in r["allow_locations"])):
+        rest = place
+        for w in sorted(WORK_MODES, key=len, reverse=True):
+            rest = re.sub(rf"\b{re.escape(w)}\b", " ", rest)
+        if re.sub(r"[\W_]+", "", rest) and not (any(_word(w, place) for w in REGION_WORDS)
+                                               or any(_word(a, place) for a in allow if a != "remote")):
+            return "location"           # "Remote" or "Fully Remote" alone limits nothing
+    src_countries = [str(c).lower() for c in ext.get("countries") or []]     # "Drammen" with [Norway] from the source
+    if not ((r["remote_ok"] and j.get("remote")) or any(_word(a, loc) for a in r["allow_locations"])
+            or any(_word(a, c) for c in src_countries for a in allow if a != "remote")):
         return "location"
-    if j.get("posted") and r.get("max_age_days"):
+    if not str(j.get("source") or "").startswith("treg:") and not title_ok(cfg, j["title"]):
+        return "title filter"          # free sources send every kind of job: only your titles are scored
+    listed_is_open = str(j.get("source") or "").split(":")[0] in LISTED_IS_OPEN
+    if j.get("posted") and r.get("max_age_days") and not listed_is_open:
         try:
             p = dt.datetime.fromisoformat(j["posted"].replace("Z", "+00:00"))
             if p.tzinfo is None:
@@ -253,8 +288,6 @@ def rule_check(cfg, j, now=None):
                 return "too old"
         except ValueError:
             pass
-    if not str(j.get("source") or "").startswith("treg:") and not title_ok(cfg, j["title"]):
-        return "title filter"          # free sources send every kind of job: only your titles are scored
     return None
 
 
@@ -271,8 +304,16 @@ def save_lane(con, b, new=False):
     """Edit a lane (or add one) and re-rank its cards at once; an inactive lane's cards sink to half rank."""
     name = " ".join(str(b.get("name") or "").split())[:80]
     desc = " ".join(str(b.get("description") or "").split())[:600]
-    phrases = [" ".join(str(x).split())[:80] for x in (b.get("phrases") or []) if str(x).strip()][:12]
-    weight = max(0.0, min(10.0, float(b.get("weight", 5))))
+    phrases = [" ".join(str(x).split())[:80] for x in (b.get("phrases") or []) if str(x).strip()]
+    if len(phrases) > 12:                 # never cut silently: the page says how many to remove
+        raise ValueError(f"12 search phrases at most; this has {len(phrases)}. Remove {len(phrases) - 12}.")
+    raw = b.get("weight", 5)
+    try:
+        weight = float(raw)
+    except (TypeError, ValueError):
+        weight = -1.0
+    if str(raw).strip() == "" or not 0 <= weight <= 10:   # an empty or out-of-range weight is refused, never saved as something else
+        raise ValueError("The weight is a number from 0 to 10.")
     active = int(bool(b.get("active", True)))
     if new:
         if not name or not desc:
@@ -287,10 +328,14 @@ def save_lane(con, b, new=False):
                     (lid, name, desc, json.dumps(phrases), weight, active))
     else:
         lid = str(b["id"])
-        if not con.execute("SELECT 1 FROM lanes WHERE id=?", (lid,)).fetchone():
+        old = con.execute("SELECT name, description, phrases FROM lanes WHERE id=?", (lid,)).fetchone()
+        if not old:
             raise KeyError(lid)
-        con.execute("UPDATE lanes SET weight=?, active=?, description=?, phrases=? WHERE id=?",
-                    (weight, active, desc, json.dumps(phrases), lid))
+        if "description" in b and not desc:
+            raise ValueError("Describe the work in a sentence or two; Claude reads it when it scores.")
+        con.execute("UPDATE lanes SET name=?, weight=?, active=?, description=?, phrases=? WHERE id=?",   # the id stays the key
+                    (name or old["name"], weight, active, desc or old["description"],
+                     json.dumps(phrases) if "phrases" in b else old["phrases"], lid))   # a field not sent stays as it is
         for r in con.execute("SELECT id, fit FROM jobs WHERE lane=? AND fit IS NOT NULL", (lid,)).fetchall():
             con.execute("UPDATE jobs SET rank=? WHERE id=?", (rank_of(r["fit"], weight) * (1 if active else 0.5), r["id"]))
     con.commit()
@@ -347,10 +392,11 @@ def treg_queries(cfg, lanes, summary, since):
 
 
 def board_queries(cfg):
-    """What to search the free boards for: the profile's own list, else its title filter's words (at most 8)."""
+    """What to search the free boards for: the profile's own list (at most 20), else its title filter's words (at most 8)."""
     q = [x for x in (cfg.get("sources") or {}).get("queries") or [] if str(x).strip()]
-    if not q:
-        q = [x for x in (cfg.get("treg") or {}).get("title_filter") or [] if str(x).strip() and not str(x).startswith("-")]
+    if q:                       # the person's own list is searched whole
+        return list(dict.fromkeys(str(x).strip() for x in q))[:20]
+    q = [x for x in (cfg.get("treg") or {}).get("title_filter") or [] if str(x).strip() and not str(x).startswith("-")]
     return list(dict.fromkeys(str(x).strip() for x in q))[:8]
 
 
@@ -361,10 +407,11 @@ def free_boards(cfg, errors, log=print, step=lambda *a, **k: None):
     calls = [("Himalayas", s.get("himalayas") and q, lambda: sources.himalayas(q, pages=2)),
              ("Jobicy", s.get("jobicy") and q, lambda: sources.jobicy(geo=s.get("jobicy_geo", "europe") or "", industry=s.get("jobicy_industry") or "")),
              ("Remote OK", s.get("remoteok") and q, lambda: sources.remoteok(s.get("remoteok_tag") or "")),
-             ("Sweden (Platsbanken)", s.get("jobtech_se") and q, lambda: sources.jobtech_se(q))]
+             ("Sweden (Platsbanken)", s.get("jobtech_se") and q, lambda: sources.jobtech_se(q)),
+             ("We Work Remotely", s.get("wwr") and q, lambda: sources.wwr(s.get("wwr_categories") or ("remote-design-jobs",)))]
     out, failed, tried = [], [], 0
-    if not q and any(s.get(k) for k in ("himalayas", "jobicy", "remoteok", "jobtech_se")):
-        log("free boards skipped: set a title filter (Settings, Search) so they know what to look for")
+    if not q and any(s.get(k) for k in ("himalayas", "jobicy", "remoteok", "jobtech_se", "wwr")):
+        log("free boards skipped: add title words to look for (Search, Title words) so they know what to look for")
     for name, on, call in calls:
         if not on:
             continue
@@ -401,7 +448,7 @@ def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda 
         errors.append("Treg is enabled but this profile's .env has no TREG_TOKEN")
         enabled = False
     if enabled and not list(treg_queries(cfg, lanes, summary, None)):
-        errors.append(f"Treg: no lane reaches weight {t['extra_lane_weight']}, so nothing was searched (raise a lane on the Lanes page)")
+        errors.append(f"Treg: no lane reaches weight {t['extra_lane_weight']}, so nothing was searched (put a kind of work in the search under Search, Kinds of work)")
         enabled = False  # and the 'since last run' marker stays where it was, so no days are skipped
     state_path = profile.active().treg_state
     try:
@@ -480,7 +527,7 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
     found, treg_cost = gather(cfg, lanes, errors, fixture, summary=summary, log=log, step=step) if fetch else ([], 0.0)
     step("rules", f"{len(found)} jobs found")
 
-    fresh, batch_roles, dupes, per_company = [], set(), 0, {}
+    fresh, batch_roles, dupes, per_company, rescued = [], set(), 0, {}, 0
     speaks = " ".join(f["text"] for f in fx["fact"] if f.get("kind") == "language").lower() + " english"
     blocking = "status != 'filtered' OR filter_reason NOT IN ('location','too old','title filter','excluded title word','company flood','language')"
     known_roles = {_same_role({"company": r[0], "title": r[1]}) for r in con.execute(f"SELECT company, title FROM jobs WHERE {blocking}")}
@@ -488,10 +535,29 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
         if not j.get("title"):
             continue
         jid = job_id(j)
-        if con.execute("SELECT 1 FROM jobs WHERE id=?", (jid,)).fetchone():
+        row = con.execute("SELECT status, filter_reason FROM jobs WHERE id=?", (jid,)).fetchone()
+        if row:
             con.execute("UPDATE jobs SET last_seen=? WHERE id=?", (t0, jid))
             con.execute("UPDATE jobs SET status=COALESCE(closed_from, CASE WHEN fit IS NULL THEN 'new' ELSE 'scored' END), "
                         "closed_at=NULL, closed_from=NULL WHERE id=? AND status='closed' AND closed_at IS NOT NULL", (jid,))  # back on its board
+            if row[0] == "filtered" and row[1] in RECHECK:     # dropped by a rule: the rules may have changed since
+                role = _same_role(j)
+                reason = rule_check(cfg, j) or (language_gate(j, speaks) and "language")
+                if not reason and (role in batch_roles or role in known_roles):
+                    continue                                   # another copy of this role is already on the Radar
+                if not reason:
+                    per_company[role[0]] = per_company.get(role[0], 0) + 1
+                    if per_company[role[0]] > cfg["rules"].get("max_per_company", 99):
+                        reason = "company flood"
+                if reason:
+                    if reason != row[1]:
+                        con.execute("UPDATE jobs SET filter_reason=? WHERE id=?", (reason, jid))
+                    continue
+                batch_roles.add(role)
+                con.execute("UPDATE jobs SET status='new', filter_reason=NULL, fit=NULL, run_id=?, first_seen=? WHERE id=?",
+                            (run_id, t0, jid))          # new to the Radar today: its card's days start now
+                rescued += 1
+                fresh.append({"id": jid, **j})
             continue
         role = _same_role(j)  # one role posted for several cities or boards is one card
         if role in batch_roles or role in known_roles:
@@ -517,7 +583,9 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
         else:
             fresh.append({"id": jid, **j})
     con.commit()
-    log(f"fetched {len(found)}, repeats of a known role {dupes}, new {len(fresh) + sum(dropped.values())}, passed rules {len(fresh)}")
+    n_new = len(fresh) - rescued            # new to Job Radar (rescued rows were seen before)
+    log(f"fetched {len(found)}, repeats of a known role {dupes}, new {n_new + sum(dropped.values())}, "
+        f"passed rules {len(fresh)}" + (f" ({rescued} dropped earlier, passing today's rules)" if rescued else ""))
     # jobs an earlier run stored but could not score (e.g. a failed request) get scored now
     known = {j["id"] for j in fresh}
     for r in con.execute("SELECT * FROM jobs WHERE status='new' AND fit IS NULL AND filter_reason IS NULL").fetchall():
@@ -566,7 +634,7 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
         freshness(con, cfg, found, errors, log, live_check)
     con.execute(
         "UPDATE runs SET finished=?, fetched=?, new=?, after_rules=?, scored=?, kept=?, cost_llm=?, cost_treg=?, dropped=?, errors=? WHERE id=?",
-        (time.time(), len(found), len(fresh) + sum(v for k, v in dropped.items() if k in RULE_REASONS), len(fresh), scored, kept,
+        (time.time(), len(found), n_new + sum(v for k, v in dropped.items() if k in RULE_REASONS), len(fresh), scored, kept,
          round(llm_cost, 5), round(treg_cost, 5), json.dumps(dropped), json.dumps(errors), run_id))
     con.commit()
     log(f"scored {scored}, kept {kept}, cost: Claude ${llm_cost:.4f}, Treg ${treg_cost:.4f}")
@@ -664,9 +732,8 @@ def track(con, job_id_, stage=None, notes=None, follow_up_days=None, follow_up_o
     if stage is not None:
         if stage not in STAGES:
             raise ValueError(f"unknown stage {stage!r}")
-        con.execute("UPDATE jobs SET stage=? WHERE id=?", (stage, job_id_))
-        if stage in ("offer", "rejected", "no reply", "withdrew"):
-            con.execute("UPDATE jobs SET follow_up_at=NULL WHERE id=?", (job_id_,))
+        con.execute("UPDATE jobs SET stage=? WHERE id=?", (stage, job_id_))   # a finished stage keeps its date (for an Undo);
+                                                                             # the reminders leave finished stages out
     if notes is not None:
         con.execute("UPDATE jobs SET notes=? WHERE id=?", (str(notes)[:5000], job_id_))
     if follow_up_days is not None:

@@ -1,6 +1,7 @@
 """The Settings tab: where a new person starts, and where anyone changes anything later.
 
-Sections: your profile and documents, your facts, where and what you want, keys, search, this computer.
+Sections: keys and this computer on Settings; your facts, held facts and documents on Profile; where and level, title
+words, and how often and how many on Search.
 Settings write ONLY what the person changed, into the profile's own files (config.toml, facts.toml, .env),
 with small in-memory text edits that are validated before one write, so comments and hand-made values stay.
 """
@@ -84,9 +85,32 @@ def set_in_text(text, table, key, value):
     return "\n".join(_set_in_range(lines, *rng, key, value))
 
 
+BACKUPS = []          # the copies of facts.toml made by writes; the caller clears it before a change and reads it after (for Undo)
+
+
+def backup_facts(path):
+    """A dated copy of facts.toml in the profile's data folder, made before every write; the newest 40 are kept."""
+    import datetime as dt
+    d = path.parent / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    b = d / f"facts.before-edit-{dt.datetime.now():%Y%m%d-%H%M%S-%f}.toml"
+    shutil.copy2(path, b)
+    for old in sorted(d.glob("facts.before-edit-*.toml"))[:-40]:
+        old.unlink(missing_ok=True)
+    BACKUPS.append(b)
+    return b
+
+
+def facts_sha(path):
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def write_checked(path, text):
-    """Never write a file that does not parse; write through a temp file."""
+    """Never write a file that does not parse; write through a temp file. facts.toml: a dated copy first."""
     tomllib.loads(text)
+    if path.name == "facts.toml" and path.exists():
+        backup_facts(path)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(text)
     tmp.replace(path)
@@ -186,6 +210,48 @@ def confirm_facts(path, ids):
     return done, sorted(ids - found)
 
 
+FIXED = re.compile(r";?\s*[^;]*, corrected in Job Radar on [^;]*$")
+
+
+def edit_fact(p, fact_id, fields):
+    """Your correction of one fact, in your own words: its text, or a role's title, organisation and dates.
+    Its source then says you corrected it, and when. A line waiting for your OK that you correct is confirmed.
+    -> the fields written ({} when nothing changed)."""
+    import datetime as dt
+    fx = tomllib.loads(p.facts_path.read_text())
+    f = next((x for x in fx.get("fact", []) if x.get("id") == fact_id), None)
+    if f is None:
+        raise KeyError(fact_id)
+    new = {}
+    for k in (("title", "org", "start", "end") if f.get("kind") == "role" else ("text",)):
+        if k in fields:
+            v = " ".join(str(fields[k] or "").split())
+            if len(v) > 1200:
+                raise ValueError("That is too long for one line: 1,200 characters at most.")
+            if v != str(f.get(k, "")):
+                new[k] = v
+    if not new.get("text", "x") or not new.get("title", "x"):
+        raise ValueError("A line cannot be empty. To take it out, remove it.")
+    if new:
+        first = (fx.get("person", {}).get("name") or "you").split()[0]
+        src = FIXED.sub("", str(f.get("source", ""))).strip()
+        new["source"] = (src + "; " if src else "") + f"{first}, corrected in Job Radar on {dt.date.today():%-d %b %Y}"
+        set_fact_fields(p.facts_path, fact_id, new)
+    if f.get("hold"):
+        confirm_facts(p.facts_path, [fact_id])
+    return new
+
+
+def undo_facts(p, backup, sha):
+    """Put facts.toml back as it was before one change, only if nothing changed it since. (The current file is copied first.)"""
+    b = p.data / Path(str(backup)).name
+    if not re.fullmatch(r"facts\.before-edit-[\d-]+\.toml", b.name) or not b.exists():
+        raise ValueError("The copy to go back to is gone, so nothing was changed.")
+    if facts_sha(p.facts_path) != sha:
+        raise ValueError("Your facts changed again since then. Undo the later change first; nothing was changed.")
+    write_checked(p.facts_path, b.read_text())
+
+
 # ---- where and what you want -----------------------------------------------------------------
 
 def load_answers(p):
@@ -197,6 +263,7 @@ def load_answers(p):
         try:
             saved = {k: str(v) for k, v in json.loads(a.read_text()).items()}
             saved["languages"] = langs                 # what the résumé really uses
+            saved["avoid"] = "; ".join(p.config()["rules"].get("avoid_companies", []))   # what the search really avoids
             return saved
         except ValueError:
             pass
@@ -300,7 +367,10 @@ def save_preferences(p, raw):
         except ValueError:
             store["languages"] = ""
     (p.data / "answers.json").write_text(json.dumps(store, ensure_ascii=False))
-    return 200, {"ok": True, "changed": sorted(changed)}
+    out = {"ok": True, "changed": sorted(changed)}
+    if "seniority" in changed:                     # levels move the "never" title words (junior, intern…): the page shows them again
+        out["never"] = title_lists(p.config())[1]
+    return 200, out
 
 
 # ---- keys --------------------------------------------------------------------------------------
@@ -425,8 +495,76 @@ def save_search(p, body):
     return 200, {"ok": True, "warnings": warnings, "restarting": restarting, "stop_background": stop_background}
 
 
-def avoid_company(p, con, job_id):
-    """Dismissed for 'company' with 'also avoid': add it to the avoid list and take its other open cards off the radar."""
+def _lower_sorted(words):
+    return sorted(dict.fromkeys(words), key=str.lower)
+
+
+def title_lists(cfg):
+    """The two title lists the person sees: words to look for, and words never to show. Underneath, "never" is two
+    lists: "-word" entries in the paid search's title filter (never returned, never billed) and the words that drop a
+    role before scoring (every source). The person sees one list; the files keep both."""
+    tf = [str(x).strip() for x in (cfg.get("treg") or {}).get("title_filter") or [] if str(x).strip()]
+    include = [x for x in tf if not x.startswith("-")]
+    never, seen = [], set()
+    for w in [x.lstrip("-").strip() for x in tf if x.startswith("-")] + [str(x).strip() for x in (cfg.get("rules") or {}).get("exclude_title_words") or []]:
+        if w and w.lower() not in seen:
+            seen.add(w.lower())
+            never.append(w)
+    return _lower_sorted(include), _lower_sorted(never)
+
+
+def save_titles(p, body):
+    """Title words: look for (the title filter's own words) and never (minus words and dropped words). Only what the
+    person changed is written: a word removed goes from every place it was in; a new "never" word drops roles before
+    scoring; minus words they keep stay in the paid search's filter."""
+    cfg = p.config()
+    errors, clean = {}, {}
+    for k in ("include", "never"):
+        raw = body.get(k)
+        if raw is None:
+            return 400, {"errors": {"titles": "Nothing to save."}}
+        words, seen = [], set()
+        for w in (raw if isinstance(raw, list) else re.split(r"[,;\n]", str(raw))):
+            w = " ".join(str(w).split()).lstrip("-").strip()
+            if w and w.lower() not in seen:
+                seen.add(w.lower())
+                words.append(w)
+        if any(len(w) > 60 for w in words):
+            errors[f"title_{k}"] = "Keep each word or phrase under 60 letters."
+        elif len(words) > 80:
+            errors[f"title_{k}"] = f"80 at most; this list has {len(words)}."
+        clean[k] = words
+    both = sorted({w.lower() for w in clean.get("include", [])} & {w.lower() for w in clean.get("never", [])})
+    if both:
+        errors["title_never"] = "In both lists: " + ", ".join(f"“{w}”" for w in both) + ". Keep each in one."
+    if errors:
+        return 400, {"errors": errors}
+    t, r = cfg["treg"], cfg["rules"]
+    tf = [str(x).strip() for x in t.get("title_filter") or [] if str(x).strip()]
+    ex = [str(x).strip() for x in r.get("exclude_title_words") or [] if str(x).strip()]
+    inc = {w.lower(): w for w in clean["include"]}
+    nev = {w.lower(): w for w in clean["never"]}
+    old_inc = [x for x in tf if not x.startswith("-")]
+    minus = [x for x in tf if x.startswith("-")]
+    new_tf = ([x for x in old_inc if x.lower() in inc] + [w for k, w in inc.items() if k not in {x.lower() for x in old_inc}]
+              + [x for x in minus if x[1:].strip().lower() in nev])
+    known = {x[1:].strip().lower() for x in minus} | {x.lower() for x in ex}
+    new_ex = [x for x in ex if x.lower() in nev] + [w for k, w in nev.items() if k not in known]
+    changes = []
+    if new_tf != tf:
+        changes.append(("treg", "title_filter", new_tf))
+    if new_ex != ex:
+        changes.append(("rules", "exclude_title_words", new_ex))
+    lists = {"include": _lower_sorted(clean["include"]), "never": _lower_sorted(clean["never"])}
+    if not changes:
+        return 200, {"ok": True, "note": "Nothing changed.", **lists}
+    edit(p.config_path, changes)
+    return 200, {"ok": True, "note": "Saved. The next search uses these words.", **lists}
+
+
+def avoid_company(p, con, job_id, out=None):
+    """Dismissed for 'company' with 'also avoid': add it to the avoid list and take its other open cards off the radar.
+    out (a dict), when given, is filled for an Undo: the name, whether it was added, and the cards' statuses before."""
     from . import pipeline
     row = con.execute("SELECT company FROM jobs WHERE id=?", (job_id,)).fetchone()
     name = " ".join(str(row["company"] if row else "").split())
@@ -434,16 +572,35 @@ def avoid_company(p, con, job_id):
         return 0
     cur = p.config()["rules"].get("avoid_companies", [])
     key = pipeline.company_key(name)
-    if key not in {pipeline.company_key(c) for c in cur}:
+    added = key not in {pipeline.company_key(c) for c in cur}
+    if added:
         mine = tomllib.loads(p.config_path.read_text()).get("rules", {}).get("avoid_companies") if p.config_path.exists() else None
         edit(p.config_path, [("rules", "avoid_companies", list(mine if mine is not None else cur) + [name])])
-    n = 0
-    for r in con.execute("SELECT id, company FROM jobs WHERE status IN ('scored','new')").fetchall():
+    was = {}
+    for r in con.execute("SELECT id, company, status FROM jobs WHERE status IN ('scored','new')").fetchall():
         if pipeline.company_key(r["company"]) == key:
             con.execute("UPDATE jobs SET status='filtered', filter_reason='avoid-list company' WHERE id=?", (r["id"],))
-            n += 1
+            was[r["id"]] = r["status"]
     con.commit()
-    return n
+    if out is not None:
+        out.update(name=name, added=added, was=was)
+    return len(was)
+
+
+def unavoid_company(p, con, name, added, was):
+    """Undo of avoid_company: the name off the avoid list (only if that action put it there), its roles back as they were."""
+    from . import pipeline
+    if added:
+        key = pipeline.company_key(name)
+        mine = tomllib.loads(p.config_path.read_text()).get("rules", {}).get("avoid_companies") if p.config_path.exists() else None
+        cur = list(mine if mine is not None else p.config()["rules"].get("avoid_companies", []))
+        keep = [c for c in cur if pipeline.company_key(c) != key]
+        if keep != cur:
+            edit(p.config_path, [("rules", "avoid_companies", keep)])
+    for jid, st in (was or {}).items():
+        con.execute("UPDATE jobs SET status=?, filter_reason=NULL WHERE id=? AND status='filtered' AND filter_reason='avoid-list company'",
+                    (st if st in ("scored", "new") else "scored", jid))
+    con.commit()
 
 
 def answer_to_fact(p, con, qid):
@@ -511,7 +668,7 @@ SETTINGS_JS = """
 const S = (id) => document.getElementById(id);
 let leaving = false;                     // set when this page reloads or moves on purpose, after asking
 function stChanged(box) {                // fields in this section that differ from what was last saved
-  return [...box.querySelectorAll('input,textarea,select')].some(x =>
+  return [...box.querySelectorAll('input:not([type=search]):not([data-free]),textarea,select')].some(x =>
     x.tagName === 'SELECT' ? [...x.options].some(o => o.selected !== o.defaultSelected)
       : (x.type === 'checkbox' || x.type === 'radio') ? x.checked !== x.defaultChecked : x.value !== x.defaultValue);
 }
@@ -529,7 +686,13 @@ function stGuard(box, what) {            // before a reload: other sections' uns
   return !others.length || confirm(what + ' reloads this page, and your unsaved changes in ' + others.join(', ') +
     ' would be lost. Go on without them?');
 }
-addEventListener('input', ev => { const s = ev.target.closest && ev.target.closest('section'); if (s) s.querySelectorAll('.saved').forEach(x => x.textContent = ''); });
+function stMark(box) {                   // a form with changes not saved yet: its Save turns primary and says so
+  const b = box.querySelector('[data-save]'); if (!b) return;
+  const ch = stChanged(box); b.classList.toggle('p', ch);
+  box.querySelectorAll('.saved').forEach(x => x.textContent = ch ? 'Not saved yet' : '');
+}
+['input', 'change'].forEach(t => addEventListener(t, ev => { const x = ev.target, s = x.closest && x.closest('section[data-form]'); if (!s) return; stMark(s);
+  const er = x.dataset && x.dataset.err; if (er && x.value.trim() && x.checkValidity()) { x.removeAttribute('aria-invalid'); S('err-' + er).textContent = ''; } }));
 addEventListener('beforeunload', ev => { if (!leaving && [...document.querySelectorAll('section.card')].some(stChanged)) { ev.preventDefault(); ev.returnValue = ''; } });
 async function call(url, body, btn, section) {
   const box = btn.closest('section') || document, label = btn.textContent;
@@ -549,7 +712,7 @@ async function call(url, body, btn, section) {
     return null;
   }
   if (out.warnings && out.warnings.length) fail(out.warnings.join(' '));
-  stKeep(box); stNote(btn, out.note || 'Saved');
+  stKeep(box); btn.classList.remove('p'); stNote(btn, out.note || 'Saved.');
   return out;
 }
 function prefs() {
@@ -558,11 +721,64 @@ function prefs() {
           relocate_to: f.relocate_to.value, work_rights: f.work_rights.value, languages: f.languages.value,
           seniority: [...f.querySelectorAll('[name=seniority]:checked')].map(x => x.value).join(', '), avoid: f.avoid.value};
 }
-async function savePrefs(btn) { await call('/api/settings/preferences', prefs(), btn, 'where'); }
-async function saveStanding(btn) {
-  const body = {};
-  document.querySelectorAll('[id^=st_]').forEach(x => body[x.id.slice(3)] = x.value);
-  await call('/api/settings/standing', body, btn, 'standing');
+async function savePrefs(btn) {
+  const out = await call('/api/settings/preferences', prefs(), btn, 'where');
+  const t = S('titles');                 // new levels move the "never" title words: show them, unless that list has unsaved edits
+  if (out && out.never && t && !stChanged(t)) { tagPaint('never', out.never, true); stKeep(t); }
+}
+function tagVals(k) { try { return JSON.parse(S('tl-' + k).value || '[]'); } catch (_) { return []; } }
+const tagSort = (a, b) => { a = a.toLowerCase(); b = b.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0; };
+function tagPaint(k, vals, quiet) {      // the chips are the list; a hidden field keeps it for Save and for "not saved yet"
+  const seen = new Set(); vals = vals.filter(v => !seen.has(v.toLowerCase()) && seen.add(v.toLowerCase())).sort(tagSort);
+  const t = S('tl-' + k); t.value = JSON.stringify(vals);
+  const ul = document.querySelector('[data-list=' + k + ']'); ul.textContent = '';
+  vals.forEach(v => { const li = document.createElement('li'); li.dataset.w = v; const s = document.createElement('span'); s.textContent = v;
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + v);
+    x.onclick = () => tagDel(x); li.append(s, x); ul.append(li); });
+  const n = S('tl-n-' + k); if (n) n.textContent = vals.length;
+  if (!quiet) t.dispatchEvent(new Event('input', {bubbles: true}));
+}
+function tagSay(k, text, undo) { const s = S('tl-said-' + k); s.textContent = text + ' ';
+  if (undo) { const b = document.createElement('button'); b.className = 'quiet'; b.type = 'button'; b.textContent = 'Undo'; b.setAttribute('aria-label', 'Undo: ' + text);
+    b.onclick = () => { undo(); s.textContent = 'Undone.'; }; s.append(b); } }
+function tagAdd(k) {
+  const f = S('add-' + k), err = S('err-title_' + k), other = k === 'include' ? 'never' : 'include';
+  err.textContent = '';
+  const typed = f.value.split(/[,;\\n]/).map(w => w.trim()).filter(Boolean);
+  if (!typed.length) { f.focus(); err.textContent = 'Type a word or phrase first.'; return; }
+  const minus = typed.filter(w => /^-/.test(w)).map(w => w.replace(/^-+/, '').trim()).filter(Boolean);   // "-word": the old way to say "never"
+  const words = typed.filter(w => !/^-/.test(w));
+  if (minus.length && k === 'include') {
+    const nh = tagVals('never').map(x => x.toLowerCase()), add = minus.filter(w => !nh.includes(w.toLowerCase()) && !tagVals('include').map(x => x.toLowerCase()).includes(w.toLowerCase()));
+    if (add.length) { tagPaint('never', tagVals('never').concat(add)); tagSay('never', 'Added ' + add.map(w => '“' + w + '”').join(', ') + ': a minus means never show.'); }
+    tagSay('include', (add.length ? add : minus).map(w => '“' + w + '”').join(', ') + (add.length ? ' went to “Never show titles with”, as the minus asks.' : ' is already in a list.'));
+  } else words.push(...minus);
+  if (!words.length) { f.value = ''; f.focus(); return; }
+  const low = a => a.map(x => x.toLowerCase()), have = low(tagVals(k)), there = low(tagVals(other));
+  const ok = [], bad = [];
+  words.forEach(w => { const l = w.toLowerCase();
+    if (w.length > 60) bad.push('“' + w.slice(0, 30) + '…” is too long (60 letters at most).');
+    else if (have.includes(l) || low(ok).includes(l)) bad.push('“' + w + '” is already in this list.');
+    else if (there.includes(l)) bad.push('“' + w + '” is in the other list; remove it there first.');
+    else ok.push(w); });
+  if (ok.length) { tagPaint(k, tagVals(k).concat(ok)); tagSay(k, 'Added ' + ok.map(w => '“' + w + '”').join(', ') + '.'); }
+  err.textContent = bad.join(' ');
+  f.value = bad.length && !ok.length ? f.value : ''; f.focus(); if (f.value) f.select();   // a refused word is selected: typing replaces it
+}
+function tagDel(b) {
+  const li = b.closest('li'), ul = li.closest('[data-list]'), k = ul.dataset.list, w = li.dataset.w;
+  const next = li.nextElementSibling || li.previousElementSibling, nw = next && next.dataset.w;
+  tagPaint(k, tagVals(k).filter(x => x !== w));
+  const to = nw && ul.querySelector('li[data-w="' + CSS.escape(nw) + '"] button'); (to || S('add-' + k)).focus();
+  tagSay(k, 'Removed “' + w + '”.', () => { tagPaint(k, tagVals(k).concat([w])); });
+}
+addEventListener('keydown', ev => { const f = ev.target; if (ev.key === 'Enter' && f.dataset && f.dataset.tag) { ev.preventDefault(); tagAdd(f.dataset.tag); } });
+async function saveTitles(btn) {
+  const pend = ['include', 'never'].filter(k => S('add-' + k).value.trim());
+  pend.forEach(tagAdd);                    // a word typed but not added yet is added first
+  const out = await call('/api/settings/titles', {include: tagVals('include'), never: tagVals('never')}, btn, 'titles');
+  if (!out) return;
+  const box = btn.closest('section'); tagPaint('include', out.include, true); tagPaint('never', out.never, true); stKeep(box);
 }
 async function saveKeys(btn) {
   const a = S('k_anthropic'), t = S('k_treg');
@@ -577,9 +793,13 @@ async function saveSearch(btn) {
   if (bg && bg.checked !== bg.defaultChecked && !stGuard(btn.closest('section'), 'Moving the page ' + (bg.checked ? 'to' : 'out of') + ' the background')) return;
   const body = {daily: S('s_daily') ? S('s_daily').checked : false, time: S('s_time') ? S('s_time').value : '08:00',
                 weekdays: S('s_weekdays') ? S('s_weekdays').checked : false,
-                background: bg ? bg.checked : false, treg: S('s_treg').value,
-                per_query_limit: S('s_limit').value, fit_threshold: S('s_fit').value,
-                title_filter: S('s_titles').value, exclude_title_words: S('s_exclude').value};
+                background: bg ? bg.checked : false, treg: S('s_treg').checked ? 'on' : 'off',
+                per_query_limit: S('s_limit').value, fit_threshold: S('s_fit').value};
+  for (const [id, lo, hi, what] of [['s_limit', 3, 50, 'Paid postings per query'], ['s_fit', 1, 10, 'Lowest score']]) {
+    const f = S(id), v = f.value.trim();
+    if (v === '' || !f.checkValidity()) { f.setAttribute('aria-invalid', 'true'); S('err-' + f.dataset.err).textContent = what + ' is a number from ' + lo + ' to ' + hi + '.'; f.focus(); return; }
+    f.removeAttribute('aria-invalid');
+  }
   const out = await call('/api/settings/search', body, btn, 'search');
   if (!out || !out.restarting) return;
   leaving = true;
@@ -594,6 +814,21 @@ async function saveComputer(btn) {
   const out = await call('/api/settings/computer', {shared: c.checked}, btn, 'computer');
   if (out && moved) { leaving = true; location.href = out.url || '/settings'; }   // the page's private link changes
 }
+function paidHint() {                    // what the paid search can cost at this many jobs per query, from the lanes as they are now
+  const box = S('s_cost'); if (!box) return; const d = box.dataset, n = Math.round(+S('s_limit').value || 0);
+  if (!S('s_treg').checked) { box.textContent = 'The paid search is off: only the free job boards are searched, at no cost.'; return; }
+  const states = [...document.querySelectorAll('#lanes select[data-state]')].map(x => x.value);
+  const main = states.includes('every') ? +d.places * n : 0, extra = states.includes('extra') ? +d.places * +d.extra : 0, jobs = main + extra;
+  if (!(n >= 3 && n <= 50)) { box.textContent = 'Write a number from 3 to 50 to see what it costs.'; return; }
+  if (!jobs) { box.textContent = 'No kind of work is in the search, so the paid search asks for nothing.'; return; }
+  const cost = Math.min(jobs * +d.cpj, +d.cap), every = +d.every || 1, month = cost * 30 / every;
+  const usd = x => '$' + x.toFixed(2);
+  box.textContent = 'Up to ' + jobs + ' paid postings a search (' + (main ? d.places + ' place group' + (+d.places === 1 ? '' : 's') + ' × ' + n : '')
+    + (main && extra ? ', plus ' : '') + (extra ? extra + ' for the extra search' : '') + '): up to ' + usd(cost) + ' a search'
+    + (jobs * +d.cpj > +d.cap ? ' (your cap)' : '') + ', before Claude scores them. ' + (every > 1 ? 'Every ' + every + ' days' : 'Once a day')
+    + ', up to about ' + usd(month) + ' a month.' + (d.week ? ' Paid search in the last 7 days: ' + d.week + '.' : '');
+}
+addEventListener('DOMContentLoaded', () => { if (S('s_cost')) { paidHint(); ['s_limit', 's_treg'].forEach(id => S(id).addEventListener('input', paidHint)); S('s_treg').addEventListener('change', paidHint); } });
 async function rebuildDocs(btn) {
   const f = S('docs');
   S('err-documents').textContent = '';
@@ -609,9 +844,103 @@ async function rebuildDocs(btn) {
   if (await call('/api/settings/rebuild', {files}, btn, 'documents')) { leaving = true; location.reload(); }
 }
 async function deleteProfile(btn) {
-  if (prompt('This deletes your profile: facts, documents, keys, saved jobs and packets. Type DELETE to confirm.') !== 'DELETE') return;
+  if (prompt('This deletes your profile: facts, documents, keys, saved roles and packets. Type DELETE to confirm.') !== 'DELETE') return;
   const out = await call('/api/settings/delete', {}, btn, 'computer');
   if (out) { leaving = true; document.querySelector('main').innerHTML = '<h1>Profile deleted</h1><p>Double-click setup.command to start again.</p>'; }
+}
+"""
+
+
+FACTS_JS = """
+function factOf(el) { return el.closest('.fact'); }
+function factSay(row, text, undo) {        // the line says what happened, with Undo; it stays until the next change
+  const s = row.querySelector(':scope > .said'); if (!s) return; s.textContent = text + ' ';
+  if (undo) { const b = document.createElement('button'); b.className = 'quiet'; b.textContent = 'Undo'; b.setAttribute('aria-label', 'Undo: ' + text);
+    b.onclick = async () => { b.disabled = true; if (await undo()) s.textContent = 'Undone.'; else b.disabled = false; }; s.append(b); }
+}
+async function factUndo(u) { return u ? await post('/api/settings/facts/undo', u) : null; }
+function factWords(f) { return 'title' in f ? [f.title, f.org].filter(Boolean).join(', ') : f.text; }
+function factEdit(b) {
+  const row = factOf(b); if (row.querySelector('.fedit')) { row.querySelector('.fedit input,.fedit textarea').focus(); return; }
+  const f = JSON.parse(row.dataset.f || '{}'), ed = document.createElement('div'), id = 'fe-' + row.dataset.id.replace(/\\W/g, '_');
+  ed.className = 'fedit';
+  const fields = 'title' in f ? [['title', 'Title'], ['org', 'Organisation'], ['start', 'From'], ['end', 'To']] : [['text', 'Your words']];
+  fields.forEach(([k, l]) => { const lab = document.createElement('label'); lab.className = 'm'; lab.htmlFor = id + k; lab.textContent = l;
+    const x = document.createElement(k === 'text' ? 'textarea' : 'input'); x.id = id + k; x.name = k; x.defaultValue = f[k] || '';
+    if (k === 'start' || k === 'end') x.className = 'short';
+    x.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) factSave(ed.querySelector('.p')); if (ev.key === 'Escape') factClose(row, true); });
+    ed.append(lab, x); });
+  if (row.dataset.what) { const h = document.createElement('p'); h.className = 'm'; h.textContent = 'Add what changed because of it: a result, a number, or who gained.'; ed.append(h); }
+  const a = document.createElement('div'); a.className = 'acts';
+  const sv = document.createElement('button'); sv.className = 'p'; sv.textContent = row.dataset.held ? 'Save and use it' : 'Save'; sv.onclick = () => factSave(sv);
+  const cn = document.createElement('button'); cn.className = 'quiet'; cn.textContent = 'Cancel'; cn.onclick = () => factClose(row, true);
+  a.append(sv, cn); ed.append(a);
+  row.querySelectorAll(':scope > .ft, :scope > [data-res]').forEach(x => x.hidden = true);
+  row.querySelector(':scope > .ft').after(ed); const x = ed.querySelector('input,textarea'); x.focus(); x.setSelectionRange(x.value.length, x.value.length);
+}
+function factClose(row, back) { const ed = row.querySelector('.fedit'); if (ed) ed.remove();
+  row.querySelectorAll(':scope > .ft, :scope > [data-res]').forEach(x => x.hidden = false);
+  if (back) { const b = row.querySelector('.fa button, [data-res] button'); if (b) b.focus(); } }
+function factPaint(row, f, source, held) {   // the line as the file now has it, in every place it is shown
+  document.querySelectorAll('.fact[data-id="' + CSS.escape(row.dataset.id) + '"]').forEach(r => {
+    r.dataset.f = JSON.stringify(f); const fx = r.querySelector('.fx');
+    if (fx && !r.classList.contains('head')) fx.textContent = factWords(f);
+    else if (fx && 'title' in f) fx.textContent = factWords(f) + ((f.start || f.end) ? ' (' + [f.start, f.end].filter(Boolean).join('–') + ')' : '');
+    const s = r.querySelector('.src'); if (s) s.textContent = 'Source: ' + (source || 'none');
+    if (!held) { r.querySelectorAll('.chip.warn').forEach(c => { if (/OK/.test(c.textContent)) c.remove(); }); delete r.dataset.held; }
+  });
+}
+async function factSave(b) {
+  const row = factOf(b), ed = row.querySelector('.fedit'), body = {id: row.dataset.id};
+  ed.querySelectorAll('input,textarea').forEach(x => body[x.name] = x.value);
+  const was = {f: JSON.parse(row.dataset.f || '{}'), src: (row.querySelector('.src') || {}).textContent || '', held: !!row.dataset.held, html: row.innerHTML};
+  b.disabled = true; const r = await post('/api/settings/facts/edit', body); b.disabled = false; if (!r) return;
+  factClose(row, !row.closest('#held'));   // focus back on the line's Edit
+  if (!r.changed && !was.held) { factSay(row, 'Nothing changed.'); return; }
+  factPaint(row, r.f, r.source, r.held);
+  if (!r.what) row.querySelectorAll('.chip').forEach(c => { if (/^says what/.test(c.textContent)) c.remove(); });
+  const u = r.undo, back = async () => { const x = await factUndo(u); if (x) factPaint(row, was.f, was.src.replace(/^Source: /, ''), true); return x; };
+  if (row.closest('#held')) { result(row, 'Saved in your words and used from the next packet on.', u ? back : null); return; }
+  factSay(row, 'Saved. The next packet uses your words.', u ? back : null);
+}
+async function heldOk(b) {
+  const row = factOf(b); b.disabled = true;
+  const r = await post('/api/settings/facts/confirm', {ok: [row.dataset.id]}); if (!r) { b.disabled = false; return; }
+  const list = [...document.querySelectorAll('#facts .fact[data-id="' + CSS.escape(row.dataset.id) + '"]')].map(x => [x, x.innerHTML]);
+  factPaint(row, JSON.parse(row.dataset.f || '{}'), (row.querySelector('.src') || {}).textContent.replace(/^Source: /, ''), false);
+  result(row, 'Used in résumés, letters and scoring from now on.', r.undo ? async () => { const x = await factUndo(r.undo);
+    if (x) list.forEach(([el, h]) => { el.innerHTML = h; el.dataset.held = 1; }); return x; } : null);
+}
+async function factRemove(b) {
+  const row = factOf(b), f = JSON.parse(row.dataset.f || '{}'), n = +row.dataset.under || 0, w = factWords(f);
+  const name = '“' + (w.length > 70 ? w.slice(0, 70) + '…' : w) + '”' + (n ? ' and the ' + n + ' line' + (n === 1 ? '' : 's') + ' under it' : '');
+  if (n && !confirm('Remove ' + name + ' from your facts? Résumés and letters stop using them. A copy of your facts is kept, and you can undo this.')) return;   // one line: Undo is enough
+  b.disabled = true; const r = await post('/api/settings/facts/remove', {remove: [row.dataset.id]}); if (!r) { b.disabled = false; return; }
+  const box = row.classList.contains('head') ? row.closest('.fgroup') : row;
+  const also = [...document.querySelectorAll('.fact[data-id="' + CSS.escape(row.dataset.id) + '"]')].map(x => x.classList.contains('head') ? x.closest('.fgroup') : x).filter(x => x !== box && !x.contains(box));
+  also.forEach(x => x.hidden = true); factCount(-(1 + n));
+  result(box, 'Removed ' + name + '.', r.undo ? async () => { const x = await factUndo(r.undo); if (x) { also.forEach(y => y.hidden = false); factCount(1 + n); } return x; } : null);
+}
+function factCount(d) { const c = document.querySelector('#facts [data-f=all] .n'); if (c) c.textContent = Math.max(0, +c.textContent + d); }
+function factFold(b) { const k = document.getElementById(b.getAttribute('aria-controls')), open = k.hidden; k.hidden = !open; b.setAttribute('aria-expanded', open);
+  b.textContent = (open ? 'Hide' : 'Show') + ' its ' + b.dataset.n + ' line' + (b.dataset.n === '1' ? '' : 's'); }
+let factMode = 'all';
+function factShow(b) { if (!b) return; factMode = b.dataset.f;
+  document.querySelectorAll('#facts [data-f].pill').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+  const h = document.getElementById('fwhat'); if (h) h.hidden = factMode !== 'what'; factFilter(); }
+function factFilter() {
+  const q = (document.getElementById('ffind').value || '').trim().toLowerCase(), sec = document.getElementById('facts');
+  const said = r => ((r.querySelector('.fx') || {}).textContent + ' ' + (r.querySelector('.src') || {}).textContent).toLowerCase();
+  const ok = r => (factMode === 'all' || (factMode === 'held' && r.dataset.held) || (factMode === 'what' && r.dataset.what))
+    && (!q || said(r).includes(q));
+  let any = false;
+  sec.querySelectorAll('.fgroup').forEach(g => { const rows = [...g.querySelectorAll('.fact')], hit = rows.map(ok), some = hit.some(Boolean);
+    const whole = factMode === 'all' && q && hit[0];        // a role that matches shows all its lines
+    rows.forEach((r, i) => r.hidden = !(whole || hit[i] || (i === 0 && some))); g.hidden = !some; });   // a matching line keeps its role above it
+  const all = factMode === 'all' && !q;           // a find or a filter opens every role; the plain list keeps them folded as you left them
+  sec.querySelectorAll('.fkids').forEach(k => { const b = sec.querySelector('[aria-controls="' + k.id + '"]'); k.hidden = all && b && b.getAttribute('aria-expanded') !== 'true'; if (b) b.hidden = !all; });
+  sec.querySelectorAll('.fcard').forEach(c => { const v = [...c.querySelectorAll('.fgroup')].some(g => !g.hidden); c.hidden = !v; any = any || v; });
+  document.getElementById('fnone').hidden = any;
 }
 """
 
@@ -627,31 +956,64 @@ def _err(section):
 
 
 def _save(label, fn, cls=""):
-    """A section's save button, named for what it saves, with the place its "Saved" appears."""
-    return (f"<div class=acts><button{f' class={cls}' if cls else ''} onclick='{fn}(this)'>{label}</button>"
+    """A form's one Save, named for what it saves. It turns primary, with "Not saved yet" beside it, while the form
+    holds changes that are not saved."""
+    return (f"<div class=acts><button data-save{f' class={cls}' if cls else ''} onclick='{fn}(this)'>{label}</button>"
             "<span class='m saved' role=status></span></div>")
 
 
 def preferences_section(ans):
+    """Where and level: places, remote, work rights, languages, levels, companies to avoid."""
     q = setup._q
     remote = _opts("remote", (("europe", "Yes, in Europe"), ("worldwide", "Yes, anywhere"), ("my-country", "Only in my country"), ("no", "No")),
                    ans.get("remote", "europe"))
     levels = _opts("seniority", (("entry", "Entry"), ("junior", "Junior"), ("mid", "Mid"), ("senior", "Senior"),
                                  ("lead", "Lead / staff / principal"), ("executive", "Executive")), ans.get("seniority", ""), "checkbox")
     v = lambda k: e(ans.get(k, ""), quote=True)
-    return ("<section class=card id=where><h2>Where and what you want</h2>"
-            "<p class=m>Decides which places and levels the search uses and which jobs are dropped before scoring. "
-            "Only what you change is written. The kinds of work you look for are on the <a href='/lanes'>Lanes</a> tab.</p>"
+    group = lambda name, label, hint, body: (f"<div class=q role=group aria-labelledby=gl-{name} id={name}><span class=gl id=gl-{name}>{label}</span>"
+                                             + (f"<span class=m>{hint}</span>" if hint else "") + f"{body}<span class=err id=err-{name} role=alert></span></div>")
+    return ("<section class=card id=where data-form><h2>Where and level</h2>"
+            "<p class=m>Roles in places you cannot work, or at levels you do not want, are dropped before Claude scores them, "
+            "so they cost nothing and never reach your Radar.</p>"
             "<form id=prefs onsubmit='return false'>"
-            + q("based_in", "Where are you based?", "City, country.", f"<input type=text id=based_in name=based_in value='{v('based_in')}'>")
-            + q("remote", "Remote work?", "", remote)
-            + q("relocate_to", "Places you would move to", "Separate with ;", f"<input type=text id=relocate_to name=relocate_to value='{v('relocate_to')}'>")
-            + q("work_rights", "Where do you have the right to work?", "e.g. EU; or UK; or US", f"<input type=text id=work_rights name=work_rights value='{v('work_rights')}'>")
-            + q("languages", "Languages and levels", "The language line on your résumé. To remove a language, remove its line under Your facts.",
-                f"<input type=text id=languages name=languages value='{v('languages')}'>")
-            + q("seniority", "Levels to search", "", levels)
-            + q("avoid", "Companies to avoid", "Separate with ;", f"<input type=text id=avoid name=avoid value='{v('avoid')}'>")
-            + _err("where") + _save("Save where and what", "savePrefs") + "</form></section>")
+            + q("based_in", "Where are you based?", "City and country, for example Bucharest, Romania.",
+                f"<input type=text id=based_in name=based_in value='{v('based_in')}' class=mid>")
+            + group("remote", "Remote work?", "", remote)
+            + q("relocate_to", "Places you would move to", "Separate places with a semicolon, for example Lisbon, Portugal; Berlin, Germany.",
+                f"<input type=text id=relocate_to name=relocate_to value='{v('relocate_to')}'>")
+            + q("work_rights", "Where do you have the right to work?", "For example EU, or UK, or US.",
+                f"<input type=text id=work_rights name=work_rights value='{v('work_rights')}' class=short>")
+            + q("languages", "Languages and levels", "The language line on your résumé. To remove a language, remove its line in your facts on Profile.",
+                f"<input type=text id=languages name=languages value='{v('languages')}' class=mid>")
+            + group("seniority", "Levels to search", "", levels)
+            + q("avoid", "Companies to avoid", "Separate names with a semicolon. Their roles never reach your Radar.",
+                f"<input type=text id=avoid name=avoid value='{v('avoid')}'>")
+            + _err("where") + _save("Save where and level", "savePrefs") + "</form></section>")
+
+
+def _tags(k, words, label, hint, add_label):
+    chips = "".join(f"<li data-w='{e(w, quote=True)}'><span>{e(w)}</span><button type=button class=x aria-label='Remove {e(w, quote=True)}' "
+                    "onclick='tagDel(this)'>×</button></li>" for w in words)
+    return (f"<div class=q role=group aria-labelledby=gl-{k} id=titles-{k}><span class=gl id=gl-{k}>{label} "
+            f"<span class=chip><span id=tl-n-{k}>{len(words)}</span></span></span><span class=m>{hint}</span>"
+            f"<ul class=tags data-list={k}>{chips}</ul>"
+            f"<div class=tagadd><input type=text id=add-{k} data-free data-tag={k} aria-label='{add_label}' aria-describedby=err-title_{k} "
+            f"autocomplete=off maxlength=300 placeholder='Add a word or phrase'><button type=button onclick=\"tagAdd('{k}')\">Add</button></div>"
+            f"<span class=err id=err-title_{k} role=alert></span><span class=m id=tl-said-{k} role=status></span>"
+            f"<textarea hidden id=tl-{k} aria-label='{label}, as a list'>{e(json.dumps(words, ensure_ascii=False))}</textarea></div>")
+
+
+def titles_section(cfg):
+    """Title words: one list to look for, one never to show. The minus syntax stays in the file, not on screen."""
+    inc, nev = title_lists(cfg)
+    return ("<section class=card id=titles data-form><h2>Title words</h2>"
+            "<p class=m>The first check every role meets, before it is scored or paid for. A short, exact list keeps the search cheap "
+            "and the Radar free of other trades.</p>"
+            + _tags("include", inc, "Look for titles with", "A role is kept only when its title has one of these. Empty: any title.",
+                    "Add a title word to look for")
+            + _tags("never", nev, "Never show titles with", "A role whose title has one of these is dropped, unless a longer phrase you look "
+                    "for holds the word: “design engineer” beats “engineer”.", "Add a title word never to show")
+            + _err("titles") + _save("Save title words", "saveTitles") + "</section>")
 
 
 def keys_section(p):
@@ -661,19 +1023,22 @@ def keys_section(p):
         val = env.get(k)
         return f"<span class=chip id=kstate-{k}>{f'set, ends …{e(val[-4:])}' if val else 'not set'}</span>"
     q = setup._q
-    return ("<section class=card id=keys><h2>Keys</h2><p class=m>Stored only on this computer, in your profile folder. "
+    return ("<section class=card id=keys data-form><h2>Keys</h2><p class=m>Stored only on this computer, in your profile folder. "
             "Paste a new one to replace it; each is checked before it is saved.</p>"
             + q("ANTHROPIC_API_KEY", f"Anthropic API key {show('ANTHROPIC_API_KEY')}",
-                "From <a href='https://console.anthropic.com/settings/keys' target=_blank rel=noopener>console.anthropic.com</a>.",
-                "<input type=password id=k_anthropic autocomplete=off placeholder='paste to replace'>", "k_anthropic")
+                "Claude scores roles and writes your packets with it. From "
+                "<a href='https://console.anthropic.com/settings/keys' target=_blank rel=noopener>console.anthropic.com</a>.",
+                "<input type=password id=k_anthropic autocomplete=off placeholder='Paste a key to replace it' class=mid>", "k_anthropic")
             + q("TREG_TOKEN", f"Treg token {show('TREG_TOKEN')}",
-                "Finds jobs every day across career pages and LinkedIn (about $0.045 a day). "
+                "The paid search of career pages and LinkedIn. What it costs, and how many postings it asks for, is under "
+                "<a href='/search#search'>Search, How often and how many</a>. "
                 "<a href='https://treg.to/jobs-api' target=_blank rel=noopener>treg.to</a>",
-                "<input type=password id=k_treg autocomplete=off placeholder='paste to replace'>", "k_treg")
+                "<input type=password id=k_treg autocomplete=off placeholder='Paste a token to replace it' class=mid>", "k_treg")
             + _err("keys") + _save("Save keys", "saveKeys") + "</section>")
 
 
-def search_section(p, cfg):
+def search_section(p, cfg, plan=None):
+    """How often and how many: the daily search, the background page, the paid search and what it costs, the lowest score."""
     t = cfg["treg"]
     on = t.get("enabled", "auto") not in (False, "false", "off")
     q = setup._q
@@ -684,7 +1049,7 @@ def search_section(p, cfg):
     elif sys.platform == "darwin":
         st = search_state(p)
         sched = ("<div class=q role=group aria-labelledby=s_sched><span class=gl id=s_sched>Daily search</span><div class=opts>"
-                 f"<label><input type=checkbox id=s_daily {'checked' if st['daily'] else ''}> Search for new jobs every day at "
+                 f"<label><input type=checkbox id=s_daily {'checked' if st['daily'] else ''}> Search for new roles every day at "
                  f"<input type=time id=s_time value='{e(st['time'])}' aria-label='Time of the daily search'></label>"
                  f"<label><input type=checkbox id=s_weekdays {'checked' if st['weekdays'] else ''}> Monday to Friday only</label></div></div>"
                  f"<div class=q><div class=opts><label><input type=checkbox id=s_bg {'checked' if st['background'] else ''}> "
@@ -693,74 +1058,235 @@ def search_section(p, cfg):
         sched = "<p class=m>Daily search: run <code>radar schedule 08:00</code>, which prints the cron line to add.</p>"
     fit = cfg["rules"].get("fit_threshold", 6)
     token = p.read_env().get("TREG_TOKEN")              # the profile's own .env, as Keys shows it
-    return ("<section class=card id=search><h2>Search</h2>" + sched
-            + q("treg", "Job search through Treg",
-                f"<span id=s_treg_note>{'Your Treg token is set under Keys.' if token else 'Needs a Treg token under Keys.'}</span>",
-                f"<select id=s_treg><option value=on {'selected' if on else ''}>On</option>"
-                f"<option value=off {'selected' if not on else ''}>Off</option></select>", "s_treg")
-            + q("per_query_limit", "Jobs per search", "Each run makes about 4 searches; every job returned costs $0.0015. From 3 to 50.",
-                f"<input type=number id=s_limit min=3 max=50 value='{e(str(t.get('per_query_limit', 10)))}' style='width:100px'>", "s_limit")
+    plan = plan or {}
+    data = " ".join(f"data-{k}='{e(str(v), quote=True)}'" for k, v in plan.items())
+    return ("<section class=card id=search data-form><h2>How often and how many</h2>"
+            "<p class=m>More paid postings find more roles and cost more; a higher lowest score keeps your Radar short.</p>" + sched
+            + "<div class=q><div class=opts><label><input type=checkbox id=s_treg " + ("checked" if on else "")
+            + "> Search career pages and LinkedIn through Treg (paid)</label></div>"
+            f"<span class=m id=s_treg_note>{'Your Treg token is set' if token else 'Needs a Treg token'} under <a href='/settings#keys'>Settings, Keys</a>. "
+            "The free job boards are searched either way.</span></div>"
+            + q("per_query_limit", "Paid postings per query", f"<span id=s_cost {data}>Every posting returned costs ${t.get('cost_per_job', 0.0015):g}.</span> From 3 to 50.",
+                f"<input type=number id=s_limit data-err=per_query_limit min=3 max=50 step=1 required value='{e(str(t.get('per_query_limit', 10)))}' class=num>", "s_limit")
             + q("fit_threshold", "Lowest score to keep", "Out of 10, from the next search on. A lower number keeps more borderline roles.",
-                f"<input type=number id=s_fit min=1 max=10 step=0.5 value='{e(str(fit))}' style='width:100px'>", "s_fit")
-            + q("title_filter", "Title words to search for", "The search only asks for titles with one of these words (empty: any title). "
-                "A word with a minus in front, like -intern, keeps it out. Separate with commas.",
-                f"<textarea id=s_titles>{e(', '.join(t.get('title_filter') or []))}</textarea>", "s_titles")
-            + q("exclude_title_words", "Title words that drop a job", "Titles with any of these words are dropped before scoring. "
-                "Separate with commas.",
-                f"<textarea id=s_exclude>{e(', '.join(cfg['rules'].get('exclude_title_words') or []))}</textarea>", "s_exclude")
-            + _err("search") + _save("Save search settings", "saveSearch") + "</section>")
-
-
-def standing_section(cfg):
-    from . import packet
-    st = cfg.get("standing", {})
-    hints = {"notice": "e.g. 1 month", "start": "e.g. Immediately, or 1 March 2027", "salary": "e.g. €60,000–70,000 a year, or Open",
-             "heard": "e.g. Company careers page", "sponsorship": "e.g. No"}
-    q = setup._q
-    return ("<section class=card id=standing><h2>Standing answers</h2><p class=m>Answers that are the same in every application. "
-            "Packets use them word for word and Rush apply shows them with a copy button. Leave one empty to be asked each time.</p>"
-            + "".join(q(f"st_{k}", label, "", f"<input type=text id=st_{k} value='{e(str(st.get(k, '')), quote=True)}' placeholder='{e(hints[k])}'>")
-                      for k, label in packet.STANDING)
-            + _err("standing") + _save("Save standing answers", "saveStanding") + "</section>")
+                f"<input type=number id=s_fit data-err=fit_threshold min=1 max=10 step=0.5 required value='{e(f'{float(fit):g}')}' class=num>", "s_fit")
+            + _err("search") + _save("Save how often and how many", "saveSearch") + "</section>")
 
 
 def computer_section(p, cfg):
     shared = bool(cfg["server"].get("require_key", True))
-    return ("<section class=card id=computer><h2>This computer</h2>"
+    return ("<section class=card id=computer data-form><h2>This computer</h2>"
             f"<div class=opts><label><input type=checkbox id=c_shared {'checked' if shared else ''}> Other people log in to this computer "
             "(the page opens only through your private link; setup.command opens it for you)</label></div>"
-            + _save("Save this setting", "saveComputer") +
-            f"<h3>Delete my profile</h3><p class=m>Deletes your facts, documents, keys, saved jobs and packets from this computer; "
+            + _save("Save who can open this page", "saveComputer") +
+            f"<h3>Delete my profile</h3><p class=m>Deletes your facts, documents, keys, saved roles and packets from this computer; "
             f"it cannot be undone. Your profile lives in <code>{e(str(p.root))}</code>.</p>"
             + _err("computer") + "<div class=acts><button class=d onclick='deleteProfile(this)'>Delete my profile</button></div></section>")
 
 
-CLAUDE_HOW = ("Open the Job Radar folder in Claude (Claude Code, or the Code tab of the Claude desktop app) and ask: "
-              "<b>“update my Job Radar profile”</b>. Claude reads your CV, your LinkedIn profile (in your own signed-in browser) "
-              "and your portfolio, a second Claude checks every line, and it asks you about anything your documents disagree on. "
-              "It runs on your Claude plan, not on your API key.")
+def _facts_file(p):
+    """(the fact file, its facts, held lines {id: why}, lines under each line {id: [facts]})."""
+    text = p.facts_path.read_text()
+    fx = tomllib.loads(text)
+    fs = [f for f in fx.get("fact", []) if f.get("id")]
+    held = dict(facts_mod.gated({"fact": fs})["held"])
+    kids = {}
+    for f in fs:
+        if f.get("parent"):
+            kids.setdefault(f["parent"], []).append(f)
+    return text, fx, fs, held, kids
+
+
+def _words(f):
+    return ", ".join(x for x in (f.get("title"), f.get("org")) if x) if f.get("kind") == "role" else f.get("text", "")
+
+
+def _under(fid, kids):
+    """How many lines sit under a line (all levels)."""
+    return sum(1 + _under(c["id"], kids) for c in kids.get(fid, []))
+
+
+def _fact_attrs(f, kids, what=False, why=""):
+    keys = ("title", "org", "start", "end") if f.get("kind") == "role" else ("text",)
+    data = json.dumps({k: str(f.get(k, "")) for k in keys})
+    return (f"data-id='{e(f['id'], quote=True)}' data-f='{e(data, quote=True)}' data-under={_under(f['id'], kids)}"
+            + (" data-what=1" if what else "") + (" data-held=1" if why else ""))
+
+
+def _fact_line(f, kids, why, label=None, head=False):
+    """One fact: its words, where it was found, Edit and Remove."""
+    from .app import says_what
+    words = label or _words(f)
+    what = f.get("kind") == "bullet" and says_what(f.get("text", ""))
+    short = e(_words(f)[:60], quote=True)
+    badge = ("<span class='chip warn'>waits for your OK (at the top)</span>" if why == "marked to confirm" else
+             f"<span class='chip warn'>not used yet: {e(why)}</span>" if why else "")
+    if what:
+        badge += "<span class=chip>says what, not what changed</span>"
+    return (f"<div class='fact{' head' if head else ''}' {_fact_attrs(f, kids, what, why)}>"
+            f"<div class=ft><span class=fx>{e(words)}</span><span class=fa>"
+            f"<button class=quiet onclick='factEdit(this)' aria-label='Edit: {short}'>Edit</button>"
+            f"<button class='quiet d' onclick='factRemove(this)' aria-label='Remove: {short}'>Remove</button></span></div>"
+            f"<div class=meta>{badge}<span class='m src'>Source: {e(f.get('source', '') or 'none')}</span></div>"
+            "<span class='m said' role=status></span></div>")
+
+
+def held_section(p):
+    """Facts waiting for your OK, first on Profile, and only when there are some: Right, Wrong, or Edit."""
+    try:
+        _, fx, fs, held, kids = _facts_file(p)
+    except (OSError, ValueError):
+        return ""
+    rows = [f for f in fs if held.get(f["id"]) == "marked to confirm"]
+    if not rows:
+        return ""
+    n, others = len(rows), sum(1 for w in held.values() if w != "marked to confirm")
+    items = "".join(
+        f"<div class='card fact' {_fact_attrs(f, kids, why='marked to confirm')}><div class=ft><span class=fx>{e(_words(f))}</span></div>"
+        f"<div class=meta><span class='m src'>Source: {e(f.get('source', '') or 'none')}</span></div>"
+        f"<div class=acts data-res><button onclick='heldOk(this)' aria-label='Right, use it: {e(_words(f)[:60], quote=True)}'>Right: use it</button>"
+        f"<button onclick='factEdit(this)' aria-label='Edit, then use it: {e(_words(f)[:60], quote=True)}'>Edit, then use it</button>"
+        f"<button class='quiet d' onclick='factRemove(this)' aria-label='Wrong, remove it: {e(_words(f)[:60], quote=True)}'>Wrong: remove it</button></div>"
+        "<span class='m said' role=status></span></div>" for f in rows)
+    return (f"<section class='card gap' id=held><h2>{n} fact{'s wait' if n != 1 else ' waits'} for your OK</h2>"
+            f"<p class=m>Your documents disagree on {'these' if n != 1 else 'this'}, so résumés, letters and scoring leave "
+            f"{'them' if n != 1 else 'it'} out until you say which is right. A copy of your facts is kept before every change.</p>"
+            + items + (f"<p class=m>{others} other line{'s are' if others != 1 else ' is'} not used yet (no source, or a [TODO]). "
+                       "<button class=quiet onclick=\"factShow(document.querySelector('[data-f=held]'));location.hash='facts'\">Show "
+                       f"{'them' if others != 1 else 'it'}</button></p>" if others else "") + "</section>")
+
+
+def facts_section(p):
+    """All facts, open, with a filter: each line editable in place and removable, with Undo."""
+    try:
+        text, fx, fs, held, kids = _facts_file(p)
+    except (OSError, ValueError):
+        return "<section class=card id=facts><h2>All facts</h2><p class=m>Your fact file could not be read.</p></section>"
+    shown, out = set(), []
+
+    def group(f, label=None, head=False):
+        shown.add(f["id"])
+        under = []
+        for c in kids.get(f["id"], []):
+            shown.add(c["id"])
+            under.append(_fact_line(c, kids, held.get(c["id"], "")))
+        top = _fact_line(f, kids, held.get(f["id"], ""), label, head)
+        if head and under:                   # a role's lines fold under it, with their count: the list stays short
+            fk = "fk-" + re.sub(r"[^\w-]", "_", f["id"])
+            n = len(under)
+            return (f"<div class=fgroup>{top}<button class='quiet fold' aria-expanded=false aria-controls='{fk}' data-n={n} onclick='factFold(this)'>"
+                    f"Show its {n} line{'s' if n != 1 else ''}</button><div class=fkids id='{fk}' hidden>{''.join(under)}</div></div>")
+        return "<div class=fgroup>" + top + "".join(under) + "</div>"
+
+    def role_label(r):
+        dates = "–".join(x for x in (r.get("start", ""), r.get("end", "")) if x)
+        head = _words(r) + (f" ({dates})" if dates else "")
+        return head + (" (extra, at the end of the résumé)" if facts_mod.is_section(r) and r.get("extra") else "")
+
+    for title, rs in (("Experience", [f for f in fs if f.get("kind") == "role" and not facts_mod.is_section(f)]),
+                      ("Sections: research, tools, projects", [f for f in fs if facts_mod.is_section(f)])):
+        if rs:
+            out.append(f"<div class='card fcard'><h3>{title}</h3>" + "".join(group(r, role_label(r), True) for r in rs) + "</div>")
+    for title, kind in (("Summaries", "summary"), ("Education", "education"), ("Courses", "course"), ("Mentoring", "mentoring"),
+                        ("Skills", "skill"), ("Languages", "language"), ("Awards", "award"),
+                        ("Answers kept as facts (letters may cite them; never printed on the résumé)", "answer")):
+        top = [f for f in fs if f.get("kind") == kind and not f.get("parent")]
+        if top:
+            out.append(f"<div class='card fcard'><h3>{title}</h3>" + "".join(group(f) for f in top) + "</div>")
+    rest = [f for f in fs if f["id"] not in shown]
+    if rest:
+        out.append("<div class='card fcard'><h3>Other lines</h3>" + "".join(group(f) for f in rest) + "</div>")
+    nheld = sum(1 for f in fs if f["id"] in held)
+    from .app import says_what
+    nwhat = sum(1 for f in fs if f.get("kind") == "bullet" and says_what(f.get("text", "")))
+    pill = lambda key, label, n, on=False: (f"<button class='pill{' on' if on else ''}' data-f={key} aria-pressed={'true' if on else 'false'} "
+                                            f"onclick='factShow(this)'>{label} <span class=n>{n}</span></button>")
+    per = fx.get("person", {})
+    contact = " · ".join(e(x) for x in [per.get("email", ""), per.get("phone", "")] + per.get("links", []) if x)
+    return ("<section class=card id=facts><h2>All facts</h2>"
+            "<p class=m>Résumés and letters are built only from these lines, each with where it was found. Correct a line in your own words "
+            "and the next packet uses it; a line that says only what you did gains from what changed because of it.</p>"
+            "<div class=fbar><label class=m for=ffind>Find a fact</label><input type=search id=ffind oninput='factFilter()' autocomplete=off>"
+            "<span class=views role=group aria-label='Which facts'>"
+            + pill("all", "All", len(fs), True) + (pill("held", "Not used yet", nheld) if nheld else "")
+            + (pill("what", "No result stated", nwhat) if nwhat else "") + "</span></div>"
+            "<p class=m id=fwhat hidden>These lines say what you did, not what changed because of it. Add the result, a number, "
+            "or who gained, and résumés and letters can say it too.</p>"
+            f"<div class=card><b>{e(per.get('name', ''))}</b> <span class=m>{e(per.get('headline', ''))}</span>"
+            f"<p class=m>{contact}<br>{e(per.get('work_preference', ''))} Work rights: {e(per.get('work_rights', ''))}. "
+            "Where you are based and can work: <a href='/search#where'>Search</a>.</p></div>"
+            + "".join(out) + "<p class=empty id=fnone hidden>No fact matches.</p></section>")
+
+
+YOU = [(r"\b(he|she) (was|is|has|does|wasn't|isn't|hasn't|doesn't)\b", lambda m: "you " + {"was": "were", "is": "are", "has": "have", "does": "do",
+        "wasn't": "weren't", "isn't": "aren't", "hasn't": "haven't", "doesn't": "don't"}[m.group(2).lower()]),
+       (r"\b(he|she)'s\b", lambda m: "you're"), (r"\b(him|her)self\b", lambda m: "yourself"), (r"\b(he|she)\b", lambda m: "you"),
+       (r"\bhim\b", lambda m: "you"), (r"\b(his|hers)\b", lambda m: "your" if m.group(1).lower() == "his" else "yours")]
+
+
+def to_you(t, fx=None):
+    """The check's notes speak of the person in the third person ("says he led"); on screen they speak to you."""
+    out = str(t or "")
+    for pat, rep in YOU:
+        out = re.sub(pat, lambda m: (lambda r: r[:1].upper() + r[1:] if m.group(0)[:1].isupper() else r)(rep(m)), out, flags=re.I)
+    if "she" in str(((fx or {}).get("person") or {}).get("pronouns", "")).lower():
+        out = re.sub(r"\bher\b", "your", out)
+    return out
+
+
+CLAUDE_ASK = "update my Job Radar profile"
 
 
 def documents_section(p, notice=""):
+    """Where these came from: the documents, what the last check changed, and how to update them (with Claude, or here)."""
     files = sorted(x.name for x in p.sources.iterdir()) if p.sources.exists() else []
     q = setup._q
     try:
-        fx = tomllib.loads(p.facts_path.read_text())
-        n = len(fx.get("fact", []))
-        made = next((l[2:].strip() for l in p.facts_path.read_text().splitlines()[:1] if l.startswith("#")), "")
+        text, fx, fs, held, kids = _facts_file(p)
+        m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", text.splitlines()[0] if text else "")
+        import datetime as dt
+        built = dt.date.fromisoformat(m.group(1)) if m else dt.date.fromtimestamp(p.facts_path.stat().st_mtime)
+        when = f" · last built {built:%-d %b %Y}"
+        todo, changed = setup._header_lists(text)
+        draft = []
+        d = p.data / "onboard-draft.json"
+        if d.exists():
+            try:
+                draft = json.loads(d.read_text())["result"]["facts"]
+            except (ValueError, KeyError, TypeError):
+                pass
+        todo, changed = setup._with_texts(todo, fx, draft), setup._with_texts(changed, fx, draft)
+        todo, changed = [to_you(t, fx) for t in todo], [to_you(t, fx) for t in changed]
     except (OSError, ValueError):
-        n, made = 0, ""
-    return ("<section class=card id=documents><h2>Your profile</h2>" + notice
-            + f"<p><span class=nfacts>{n}</span> facts. <span class=m>{e(made)}</span></p>"
-            + "<p class=m>From these documents:</p><div class=acts style='margin:0 0 10px'>"
-            + ("".join(f"<span class=chip>{e(x)}</span>" for x in files) or "<span class=m>none</span>") + "</div>"
-            + f"<h3>Update it with Claude</h3><p>{CLAUDE_HOW}</p><p class=m>The folder: <code>{e(str(profile.REPO))}</code></p>"
+        fs, when, todo, changed = [], "", [], []
+    chip = lambda label, t, name: (f"<button data-c='{e(t, quote=True)}' aria-label='{e(name, quote=True)}' onclick='cp(this)'>"
+                                   f"<span data-label>{e(label)}</span></button>")
+    notes = ""
+    if todo or changed:
+        notes = (f"<details><summary>What the last check changed or could not confirm ({len(todo) + len(changed)})</summary>"
+                 + (f"<p class=m>Your documents disagree here, or something could not be checked; the file uses one value. "
+                    "Read these against your CV.</p><ul>" + "".join(f"<li>{e(t)}</li>" for t in todo) + "</ul>" if todo else "")
+                 + (f"<p class=m>The independent check compared every line with your documents and changed these.</p><ul>"
+                    + "".join(f"<li>{e(t)}</li>" for t in changed) + "</ul>" if changed else "") + "</details>")
+    return ("<section class=card id=documents><h2>Where these came from</h2>" + notice
+            + f"<p><span class=nfacts>{len(fs)}</span> facts from {len(files)} document{'s' if len(files) != 1 else ''}{when}.</p>"
+            + (f"<details><summary>Show the {len(files)} documents</summary><ul>" + "".join(f"<li>{e(x)}</li>" for x in files) + "</ul></details>"
+               if files else "") + notes
+            + "<h3>Update with Claude</h3><p>New work, a new CV or a changed LinkedIn: open the Job Radar folder in Claude (Claude Code, "
+            f"or the Code tab of the Claude desktop app) and ask <b>“{CLAUDE_ASK}”</b>. Claude reads your documents, a second Claude "
+            "checks every line, and it asks you about anything they disagree on. It runs on your Claude plan, not on your API key.</p>"
+            "<div class=acts>" + chip("Copy the request", CLAUDE_ASK, "Copy the request: " + CLAUDE_ASK)
+            + chip("Copy the folder", str(profile.REPO), "Copy the folder: " + str(profile.REPO)) + "</div>"
+            f"<p class=m>The folder: <code>{e(str(profile.REPO))}</code></p>"
             "<details><summary class=m>No Claude Code? Rebuild here instead (uses your API key, about $0.25)</summary><form id=docs onsubmit='return false'>"
             + q("cv", "A new CV (replaces your documents)", "PDF works best. Leave empty to only add LinkedIn files.",
                 "<input type=file id=cv name=cv accept='.pdf,.png,.jpg,.jpeg,.webp,.txt,.md'>")
             + q("linkedin", "LinkedIn files to add", "More &rarr; Save to PDF on your profile, or screenshots.",
                 "<input type=file id=linkedin name=linkedin multiple accept='.pdf,.png,.jpg,.jpeg,.webp'>")
-            + _err("documents") + "<div class=acts><button onclick='rebuildDocs(this)'>Rebuild my facts</button></div></form></details></section>")
+            + _err("documents") + "<div class=acts><button onclick='rebuildDocs(this)'>Rebuild my facts</button></div></form></details>"
+            f"<details><summary class=m>Edit the file yourself</summary><p class=m>It is <code>{e(str(p.facts_path))}</code>. "
+            "Add a line only with a source you could show an employer. A dated copy is kept in the data folder before every change "
+            "made on this page.</p></details></section>")
 
 
 def start_page():
@@ -793,15 +1319,31 @@ def page_body(ctx, q):
         return setup.review_page(review)
     if act is None:
         return start_page() if not q.get("form") else setup.form_page()
-    notice = ""
-    if job["error"]:
-        notice = (f"<div class='note warn'><span><b>The last rebuild stopped</b><p>{e(job['error'])}</p><p class=m>Your facts and documents "
-                  "are as they were. Fix the cause (for example the key under Keys), then rebuild again.</p></span></div>")
     cfg = act.config()
-    return ("<h1>Settings</h1><p class=m><a href='#documents'>Profile</a> · <a href='#facts'>Facts</a> · <a href='#where'>Where and what</a> · "
-            "<a href='#standing'>Standing answers</a> · <a href='#keys'>Keys</a> · <a href='#search'>Search</a> · <a href='#computer'>This computer</a></p>"
-            + documents_section(act, notice)
-            + f"<section class=card id=facts>{setup.review_page(act, manage=True)}</section>"
-            + preferences_section(load_answers(act)) + standing_section(cfg)
-            + keys_section(act) + search_section(act, cfg) + computer_section(act, cfg)
+    return ("<header class=ph><h1>Settings</h1><p class=m>Your keys, and who can open this page. Your facts and answers are on "
+            "<a href='/profile'>Profile</a>; what the search looks for, when it runs and what it costs are on <a href='/search'>Search</a>.</p></header>"
+            + keys_section(act) + computer_section(act, cfg)
+            + f"<script>{SETTINGS_JS}</script>"
+            "<script>(function(){const to={documents:'/profile#documents',facts:'/profile#facts',standing:'/profile#standing',"
+            "where:'/search#where',search:'/search#search',lanes:'/search#lanes'}[location.hash.slice(1)];if(to)location.replace(to)})()</script>")
+
+
+def _rebuild_notice():
+    job = setup.JOB
+    if not job["error"]:
+        return ""
+    return (f"<div class='note warn'><span><b>The last rebuild stopped</b><p>{e(job['error'])}</p><p class=m>Your facts and documents "
+            "are as they were. Fix the cause (for example the key under Settings, Keys), then rebuild again.</p></span></div>")
+
+
+def profile_sections(act):
+    """Profile's facts parts: waiting for your OK, all facts, where they came from."""
+    return (held_section(act) + facts_section(act) + documents_section(act, _rebuild_notice())
+            + f"<script>{SETTINGS_JS}{FACTS_JS}</script>")
+
+
+def search_sections(act, plan=None):
+    """The Search tab's forms: where and level, title words, how often and how many (plan: what the paid search asks for)."""
+    cfg = act.config()
+    return (preferences_section(load_answers(act)) + titles_section(cfg) + search_section(act, cfg, plan)
             + f"<script>{SETTINGS_JS}</script>")

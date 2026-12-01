@@ -40,8 +40,6 @@ SETUP_CSS = """
 .fact .chip{white-space:nowrap}.fact .src{overflow-wrap:anywhere}.role{font-weight:600;margin-top:10px}
 .chip.warn{background:none;border:1px solid var(--warn);color:var(--warn)}.card>h3:first-child{margin-top:0}
 .q .gl{display:block;font-weight:600;margin-bottom:4px}#held .opts{margin:6px 0 0}#held .fact:has([data-a=remove]:checked)>span{text-decoration:line-through;color:var(--bad)}
-.rmbar{position:sticky;bottom:0;z-index:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;
-margin:12px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.rmbar .err{flex-basis:100%;margin:0}.rmbar .err:empty{display:none}
 """
 
 FORM_JS = """
@@ -93,14 +91,14 @@ async function poll() {
   try { s = await (await fetch('/api/setup/status', {cache: 'no-store'})).json(); misses = 0; }
   catch (_) { if (++misses > 3) document.getElementById('state').textContent = 'Job Radar is not answering. If you closed its window, double-click setup.command again.'; setTimeout(poll, 3000); return; }
   document.getElementById('log').innerHTML = s.lines.map(l => '<li>' + esc(l) + '</li>').join('');
-  if (s.done) { location.href = '/settings'; return; }
+  if (s.done) { location.href = location.pathname === '/profile' ? '/profile#facts' : '/settings'; return; }
   if (s.error) {
     document.getElementById('state').innerHTML = '<span class=err>' + esc(s.error) + '</span>' +
       (s.can_retry ? ' <button class=p onclick="retry(this)">Try again</button> <span class=m>(what was already paid for is reused)</span>' : '') +
       ' <a href="/settings?form=1">Back to the form</a>';
     return;
   }
-  if (!s.running) { location.href = '/settings'; return; }
+  if (!s.running) { location.href = location.pathname === '/profile' ? '/profile#facts' : '/settings'; return; }
   setTimeout(poll, 1500);
 }
 poll();
@@ -108,8 +106,6 @@ poll();
 
 REVIEW_JS = """
 const rvEsc = s => String(s).replace(/[<>&"]/g, c => ({'<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;'}[c]));
-const byVal = (sel, id) => [...document.querySelectorAll(sel)].filter(x => x.value === id);
-function rvNote(btn, text) { const s = btn.parentNode.querySelector('.saved'); if (s) s.textContent = text; }
 function heldChoices() {
   const out = {ok: [], remove: []};
   document.querySelectorAll('#held input[data-a]:checked').forEach(x => out[x.dataset.a].push(x.value));
@@ -161,64 +157,11 @@ function ticked() {
   if (b) b.disabled = !n;
   if (c) c.textContent = n ? n + (n === 1 ? ' line ticked' : ' lines ticked') : 'No lines ticked';
 }
-function confirmed(id) {                 // the line is used now: its row and its waiting badges go
-  byVal('#held input[data-a]', id).forEach(x => x.closest('.fact').remove());
-  byVal('input[name=remove]', id).forEach(x => x.closest('.fact').querySelectorAll('.chip.warn').forEach(c => c.remove()));
-  (KIDS[id] || []).forEach(k => byVal('input[name=remove]', k).forEach(x =>
-    x.closest('.fact').querySelectorAll('.chip.warn').forEach(c => { if (c.textContent.includes('the line above it is held')) c.remove(); })));
-}
-function dropFact(id) {                  // the line and every line under it are gone from the file
-  byVal('#held input[data-a]', id).forEach(x => x.closest('.fact').remove());
-  byVal('input[name=remove]', id).forEach(x => (x.closest('.role') || x.closest('.fact')).remove());
-  (KIDS[id] || []).forEach(dropFact);
-}
-function refreshFacts() {
-  const n = document.querySelectorAll('input[name=remove]').length, h = document.querySelectorAll('#held input[data-a=ok]').length;
-  document.querySelectorAll('.nfacts').forEach(x => x.textContent = n);
-  const words = h + (h === 1 ? ' fact waits' : ' facts wait') + ' for your OK';
-  const t = document.getElementById('held-n');
-  if (t) t.textContent = h ? words : 'No facts wait for your OK';
-  if (!h) ['held-why', 'held-btn'].forEach(i => { const x = document.getElementById(i); if (x) x.hidden = true; });
-  document.querySelectorAll('a[href="/settings#facts"]').forEach(a => {      // the notice under the navigation
-    if (a.closest('section')) return;
-    if (h) { a.textContent = words; return; }
-    const nx = a.nextSibling; if (nx && nx.nodeType === 3) nx.remove(); a.remove();
-  });
-  ticked();
-}
-async function answerHeld(btn) {
-  const err = document.getElementById('err-held'); err.textContent = ''; rvNote(btn, '');
-  const {ok, remove} = heldChoices();
-  if (!ok.length && !remove.length) { err.textContent = 'Choose “Right: use it” or “Wrong: remove it” on a line first.'; return; }
-  btn.disabled = true;
-  const done = [];
-  if (ok.length) {
-    if (!await rvPost('/api/settings/facts/confirm', {ok}, err)) { btn.disabled = false; return; }
-    ok.forEach(confirmed); done.push(ok.length + ' now used');
-  }
-  if (remove.length) {
-    const out = await rvPost('/api/settings/facts/remove', {remove}, err);
-    if (!out) { btn.disabled = false; refreshFacts(); return; }
-    remove.forEach(dropFact); done.push(out.removed + ' removed');
-  }
-  btn.disabled = false; refreshFacts(); rvNote(btn, 'Saved: ' + done.join(', ') + '.');
-}
-async function removeLines(btn) {
-  const err = document.getElementById('err-remove'); err.textContent = ''; rvNote(btn, '');
-  const remove = [...document.querySelectorAll('[name=remove]:checked')].map(x => x.value);
-  if (!remove.length) { err.textContent = 'Tick the lines to remove first.'; return; }
-  if (!confirm('Remove ' + remove.length + ' line(s) from your facts? Lines under them go too.')) return;
-  btn.disabled = true;
-  const out = await rvPost('/api/settings/facts/remove', {remove}, err);
-  if (!out) { ticked(); return; }
-  remove.forEach(dropFact); refreshFacts();
-  rvNote(btn, 'Removed ' + out.removed + (out.removed === 1 ? ' line.' : ' lines.'));
-}
 """
 
 INTRO = """<h1>Set up your Job Radar</h1>
 <p>Job Radar searches every day for jobs that fit the kinds of work you do, scores them, and builds a résumé and cover
-letter for the ones you pick, using only facts from your CV. It runs on this computer; your CV and keys stay here,
+letter for the ones you pick, using only facts from your documents. It runs on this computer; your CV and keys stay here,
 except what is sent to Claude (Anthropic) to read your CV and score jobs, and to Treg for the job search.</p>
 <p class=m>Setting up takes 2-3 minutes of your time, about 1-2 minutes of waiting, and about $0.25 of your Anthropic credit (once).</p>"""
 
@@ -327,8 +270,8 @@ def _with_texts(items, fx, draft):
     return out
 
 
-def review_page(p, manage=False):
-    """The facts with their sources. First setup: plus the finish options. manage=True: the Settings section."""
+def review_page(p):
+    """The facts with their sources, at the first setup, with the finish options. (Afterwards, Profile shows them.)"""
     text = p.facts_path.read_text()
     fx = tomllib.loads(text)
     cfg = p.config()
@@ -364,7 +307,7 @@ def review_page(p, manage=False):
     def with_children(f, label=None):
         return line(f, label) + "".join(line(c) for c in children.get(f["id"], []))
 
-    out = [("<h2>Your facts</h2>" if manage else "<h1>Check your profile</h1>") +
+    out = ["<h1>Check your profile</h1>" +
            "<p>Every line below comes from your documents, with where it was found. Résumés and letters use only these.</p>"
            f"<details><summary class=m>Edit the file yourself</summary><p class=m>It is <code>{e(str(p.facts_path))}</code>. "
            "Add a line only with a source you could show an employer.</p></details>"]
@@ -385,17 +328,13 @@ def review_page(p, manage=False):
             box.append(f"<h3 id=held-n>{len(rows)} fact{'s wait' if len(rows) != 1 else ' waits'} for your OK</h3>"
                        f"<p class=m id=held-why>Your documents disagree on {'these' if len(rows) != 1 else 'this'}, so résumés, letters and "
                        f"scoring leave {'them' if len(rows) != 1 else 'it'} out until you answer. Removing a line also removes the lines under it."
-                       + ("" if manage else " Your answers are saved with the button at the bottom of the page.") + "</p>" + waiting)
-            if manage:
-                box.append("<div class=acts><button class=p id=held-btn onclick='answerHeld(this)'>Save my answers</button>"
-                           "<span class='m saved' role=status></span></div><span class=err id=err-held role=alert></span>")
+                       " Your answers are saved with the button at the bottom of the page.</p>" + waiting)
         if others:
             why = ("lines with no source, with [TODO], or under a held line stay out until the file gives them a source. "
                    "The full list shows why for each.")
             box.append(f"<p class=m>{others} other line{'s are' if others != 1 else ' is'} not used yet: {why}</p>" if rows else
                        f"<h3>{others} line{'s' if others != 1 else ''} not used yet</h3><p class=m>{why[0].upper() + why[1:]}</p>")
         out.append("<div class='card gap' id=held>" + "".join(box) + "</div>")
-    fold = len(out)                    # Settings: the full list is folded under the lines that need you
     out.append("<p class=m>Tick any line that is wrong to remove it. Ticked lines are struck through.</p>")
     todo, changed = _header_lists(text)
     if todo:
@@ -432,17 +371,9 @@ def review_page(p, manage=False):
         out.append("<div class=card><h3>Other lines</h3>" + "".join(line(f) for f in rest) + "</div>")
     kids = json.dumps({k: [c["id"] for c in v] for k, v in children.items()}).replace("</", "<\\/")
     script = f"<script>const KIDS = {kids};{REVIEW_JS}</script>"
-    if manage:
-        out.append("<div class=rmbar><span id=rmcount class=m aria-live=polite>No lines ticked</span>"
-                   "<button class=d id=rmbtn onclick='removeLines(this)' disabled>Remove ticked lines</button>"
-                   "<span class='m saved' role=status></span><span class=err id=err-remove role=alert></span></div>")
-        out = (out[:fold] + [f"<details><summary>All <span class=nfacts>{len(facts)}</span> facts, with where each was found</summary>"]
-               + out[fold:] + ["</details><p class=m>To add or correct facts from new documents, ask Claude (see Your profile above).</p>",
-                               script])
-        return "".join(out)
     lanes = cfg.get("lanes", [])
     out.append("<div class=card><h3>Your lanes</h3><p class=m>The kinds of work the search looks for, with how strong your evidence is (0-10). "
-               "Adjust them any time on the Lanes page; saving and dismissing jobs also moves them.</p><ul>"
+               "Adjust them any time on the Search tab, under Kinds of work; saving and dismissing jobs also moves them.</p><ul>"
                + "".join(f"<li>{e(l['name'])} <span class=chip>{l['weight']:g}</span> <span class=m>{e(l['description'])}</span></li>" for l in lanes)
                + "</ul></div>")
     opts = ""

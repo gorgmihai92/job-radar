@@ -229,14 +229,16 @@ def facts_text(fx):
     return "\n".join(out)
 
 
-def select(fx, variant, chosen_ids=None, max_bullets=11):
+def select(fx, variant, chosen_ids=None, max_bullets=9):
     """Fact ids for a résumé: Claude's picks (only real ids), else the variant default."""
     v = fx["variants"].get(variant) or fx["variants"].get("full") or {"tags": ["*"]}
     ids = list(dict.fromkeys(i for i in (chosen_ids or []) if i in fx["by_id"]))   # each fact once
     if not ids:
         ids = [f["id"] for f in fx["fact"] if _in_variant(f, v)]
-    # education and languages are always on the résumé (the variant's own), whatever was picked
+    # education, languages and the current job are always on the résumé (a résumé ending months ago raises questions)
     ids += [f["id"] for f in fx["fact"] if f.get("kind") in ("education", "language") and _in_variant(f, v) and f["id"] not in ids]
+    ids += [f["id"] for f in fx["fact"] if f.get("kind") == "role" and not is_section(f) and f["id"] not in ids
+            and str(f.get("end", "")).strip().lower() in ("present", "now", "current", "ongoing")]
     # parents of chosen bullets are always shown (a parent id that is not a fact is left out, not looked up)
     for i in list(ids):
         par = fx["by_id"][i].get("parent")
@@ -292,32 +294,81 @@ def photo_uri(fx):
     return f"data:image/{kind};base64," + base64.b64encode(data).decode()
 
 
-BASE_CSS = """:root{--ink:#17191e;--mute:#5a606a;--acc:#1f4d6b;--line:#d3d8de}
-body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:var(--ink);margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-a{color:inherit;text-decoration:none}p{margin:0}
-header{display:flex;gap:14px;align-items:center;padding-bottom:9px;border-bottom:1.5px solid var(--acc)}
-header img{width:24mm;height:24mm;border-radius:50%;object-fit:cover;flex:none}
-h1{font-size:21pt;line-height:1.1;margin:0;letter-spacing:-.01em}
-.h{margin:3px 0 4px;font-size:11.5pt;line-height:1.25;color:var(--acc);font-weight:600}
-.c{margin:0;color:var(--mute);font-size:8.8pt;line-height:1.45}"""
+# Swiss grid CV (chosen 1 Dec 2026 by two independent judges out of three directions, with their grafts):
+# a label column and a content column, one family, one accent, a rectangle photo, labelled links that look like links.
+BASE_CSS = """:root{--ink:#111;--mute:#555;--rule:#111;--acc:#b42318;--label:34mm;--gut:6mm}
+*{box-sizing:border-box;margin:0;padding:0}html{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:9.2pt;line-height:1.36;color:var(--ink);background:#fff;font-kerning:normal}
+a{color:inherit;text-decoration:none}ul{list-style:none}p,li{text-wrap:pretty}
+.mast{display:grid;grid-template-columns:1fr 30mm;column-gap:var(--gut);align-items:start}
+.name{font-size:27pt;font-weight:500;line-height:1;letter-spacing:-.022em}
+.head{margin-top:2.4mm;font-size:12.5pt;line-height:1.25}.head b{font-weight:500}.head .sep{color:var(--mute)}
+.loc{margin-top:.8mm;color:var(--mute)}
+.contact{margin-top:4.2mm;display:grid;grid-template-columns:repeat(2,max-content);column-gap:10mm;row-gap:1.3mm}
+.contact li{white-space:nowrap}.contact .k{display:inline-block;width:15mm;font-size:8pt;color:var(--mute)}
+.contact a{color:var(--acc);border-bottom:.6pt solid var(--acc)}
+.photo{width:30mm;aspect-ratio:3/4;object-fit:cover;object-position:50% 30%;display:block}"""
+
+CV_CSS = """@page{size:A4;margin:13mm 15mm 11mm 15mm}
+.sec{display:grid;grid-template-columns:var(--label) 1fr;column-gap:var(--gut);border-top:.75pt solid var(--rule);padding-top:2.2mm;margin-top:4.6mm;break-inside:avoid}
+.mast+.sec{margin-top:5.5mm;border-top-width:1.5pt}
+.sec h2{font-size:9.2pt;font-weight:700;line-height:1.36;color:var(--acc)}
+.lede{font-size:10.2pt;line-height:1.4;max-width:132mm}.lede span{display:block}.lede span+span{margin-top:.8mm}
+.entry+.entry{margin-top:2.8mm}.row{display:flex;align-items:baseline;gap:5mm}
+.row h3{flex:1 1 auto;font-size:9.4pt;font-weight:400;line-height:1.36}.row h3 b{font-weight:700}.row .at{color:var(--mute)}
+.dates{flex:0 0 auto;white-space:nowrap;font-size:8.6pt;color:var(--mute)}
+.bullets{margin-top:.6mm;max-width:132mm}.bullets li{padding-left:3.4mm;background:linear-gradient(var(--acc),var(--acc)) 0 .58em/1.3mm 1.3mm no-repeat}
+.bullets li+li{margin-top:.7mm}.bullets b{font-weight:700}
+.inst{margin-top:.2mm}.note{font-size:8.2pt;color:var(--mute);margin-top:.3mm;max-width:132mm}
+.kv p+p{margin-top:.8mm}.kv b{font-weight:700}"""
+
+
+def _link_label(x, p):
+    """'georgemihai.com' -> Portfolio, '/blog' -> Writing, LinkedIn, GitHub; else Website."""
+    low = str(x).lower()
+    if "linkedin." in low:
+        return "LinkedIn"
+    if "github." in low:
+        return "GitHub"
+    if re.search(r"/(blog|writing|essays|journal)\b", low) or "substack." in low or "medium.com" in low:
+        return "Writing"
+    if "behance." in low or "dribbble." in low:
+        return "Work"
+    return "Portfolio"
+
+
+def _href(x):
+    x = str(x)
+    if "@" in x and " " not in x:
+        return "mailto:" + x
+    if re.fullmatch(r"\+?[\d\s().-]{6,}", x):
+        return "tel:" + re.sub(r"[^\d+]", "", x)
+    return x if x.startswith("http") else "https://" + x
 
 
 def _header(fx, headline=None, photo=False):
+    """Name, headline (role · focus), place, then labelled links: work links first (Portfolio, Writing, LinkedIn, GitHub),
+    then Email and Phone. Each label and its value sit on one line, so read-out text pairs them."""
     p, e = fx.get("person", {}), html.escape
-    def link(x):
-        x = str(x)
-        if "@" in x and " " not in x:
-            return f"<a href='mailto:{e(x)}'>{e(x)}</a>"
-        if re.match(r"^(https?://)?[\w.-]+\.[a-z]{2,}(/\S*)?$", x):
-            return f"<a href='{e(x if x.startswith('http') else 'https://' + x)}'>{e(x)}</a>"
-        return e(x)
-    first = [x for x in (p.get("location", ""), p.get("email", ""), p.get("phone", "")) if x]
-    links = [x for x in p.get("links", []) if x]
-    contact = " · ".join(link(x) for x in first) + ("<br>" + " · ".join(link(x) for x in links) if links else "")
+    head = str(headline or p.get("headline", ""))
+    role, sep, focus = head.partition(" · ")
+    head_html = f"<b>{e(role)}</b>" + (f"<span class=sep> · </span>{e(focus)}" if sep else "")
+    links, seen = [], set()
+    for x in [l for l in p.get("links", []) if l]:
+        k = _link_label(x, p)
+        if k == "Portfolio" and k in seen:
+            k = "Website"
+        seen.add(k)
+        links.append((k, x))
+    order = {"Portfolio": 0, "Work": 1, "Writing": 2, "LinkedIn": 3, "GitHub": 4, "Website": 5}
+    links.sort(key=lambda kv: order.get(kv[0], 9))
+    reach = [(k, v) for k, v in (("Email", p.get("email", "")), ("Phone", p.get("phone", ""))) if v]
+    items = "".join(f"<li><span class=k>{e(k)}</span> <a href='{e(_href(v))}'>{e(v)}</a></li>" for k, v in links + reach)
     img = photo_uri(fx) if photo else ""
-    pic = f"<img src='{img}' alt=''>" if img else ""
-    return (f"<header>{pic}<div><h1>{e(p.get('name', ''))}</h1><p class=h>{e(headline or p.get('headline', ''))}</p>"
-            f"<p class=c>{contact}</p></div></header>")
+    pic = f"<img class=photo src='{img}' alt='Portrait of {e(p.get('name', ''))}'>" if img else "<span></span>"
+    loc = f"<p class=loc>{e(p['location'])}</p>" if p.get("location") else ""
+    return (f"<header class=mast><div><h1 class=name>{e(p.get('name', ''))}</h1><p class=head>{head_html}</p>{loc}"
+            f"<ul class=contact>{items}</ul></div>{pic}</header>")
 
 
 def tailored_ok(t, valid):
@@ -325,8 +376,22 @@ def tailored_ok(t, valid):
     return bool(t and str(t.get("text", "")).strip() and t.get("fact_ids") and all(i in valid for i in t["fact_ids"]))
 
 
+def _sentences(text):
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9$])", str(text or "").strip()) if s.strip()]
+
+
+def _thesis(tail):
+    """'Faculty X, University Y. Thesis: Title; research on …' -> ('Faculty X, University Y', 'Thesis: Title'):
+    the thesis by its title only, cut where its explanation starts (the words stay the fact's own)."""
+    inst, _, th = str(tail).partition(". Thesis: ")
+    if not th:
+        return tail, ""
+    title = re.split(r";|, which\b| \(advisor", th)[0].strip().rstrip(".")
+    return inst, "Thesis: " + title
+
+
 def render_html(fx, ids, title_hint="", tailored=None):
-    """tailored: {"headline": str, "summary": str} written for this role from cited facts (already checked)."""
+    """tailored: {"headline": str, "summary": str, "bullets": {id: str}} written for this role from cited facts (already checked)."""
     p = fx.get("person", {})
     e = html.escape
     tailored = tailored or {}
@@ -335,38 +400,44 @@ def render_html(fx, ids, title_hint="", tailored=None):
     chosen.sort(key=lambda f: order.index(f["id"]))
     sec = lambda kind: [f for f in chosen if f.get("kind") == kind]
     parts = [_header(fx, tailored.get("headline"), photo=True)]
+    box = lambda label, body, cls="": (f"<section class='sec {cls}'>" + (f"<h2>{e(label)}</h2>" if label else "<span></span>")
+                                       + f"<div>{body}</div></section>")                     # no empty heading
     summary = tailored.get("summary") or next((f["text"] for f in sec("summary")), "")
     if summary:
-        parts.append(f"<p class=sum>{e(summary)}</p>")
+        parts.append(box("Profile", "<p class=lede>" + " ".join(f"<span>{e(s)}</span>" for s in _sentences(summary)) + "</p>"))
     under = lambda r: [b for b in sec("bullet") if b.get("parent") == r["id"]]
-    ul = lambda bl, lead=False: "<ul>" + "".join(f"<li>{_lead(b['text'], e) if lead else e(b['text'])}</li>" for b in bl) + "</ul>" if bl else ""
+    lines = tailored.get("bullets") or {}          # lines written for this role, checked against their facts
+    say = lambda b: lines.get(b["id"]) or b["text"]
+    ul = lambda bl, lead=False: "<ul class=bullets>" + "".join(        # a bold name only on the fact's own "Name: ..." lines
+        f"<li>{_lead(b['text'], e) if lead and b['id'] not in lines else e(say(b))}</li>" for b in bl) + "</ul>" if bl else ""
     roles = [r for r in sec("role") if not is_section(r)]
     if roles:
-        parts.append("<h2>Experience</h2>")
-        for r in roles:
-            org = f"<span class=o> · {e(r['org'])}</span>" if r.get("org") else ""
-            parts.append(f"<div class=e><div class=et><span><b>{e(r.get('title', ''))}</b>{org}</span>"
-                         f"<span class=d>{e(_dates(r))}</span></div>" + ul(under(r)) + "</div>")
+        parts.append(box("Experience", "".join(
+            f"<article class=entry><div class=row><h3><b>{e(r.get('title', ''))}</b>"
+            + (f"<span class=at>, </span>{e(r['org'])}" if r.get("org") else "")
+            + f"</h3><p class=dates>{e(_dates(r))}</p></div>{ul(under(r))}</article>" for r in roles)))
 
-    def section(r):   # research, tools, projects, essays: a heading of their own, shown only with lines under it
+    def section(r):   # research, tools, projects, essays: a label of their own, shown only with lines under it
         bl = under(r)
         if bl:
             head = r.get("title") or r.get("org") or ""
-            info = [x for x in ((r.get("org") if r.get("title") else ""), _dates(r)) if x]   # org · dates, under the heading
-            sub = f"<p class=s>{e(' · '.join(info))}</p>" if info else ""
-            parts.append((f"<h2>{e(head)}</h2>" if head else "") + sub + ul(bl, lead=True))   # no empty heading
+            info = [x for x in ((r.get("org") if r.get("title") else ""), _dates(r)) if x]
+            sub = f"<p class=note>{e(' · '.join(info))}</p>" if info else ""
+            parts.append(box(head, sub + ul(bl, lead=True)))
 
     def entries(fs, strong):
         rows = []
         for f in fs:
             got = _entry(f["text"].rstrip("."))
             if not got:
-                rows.append(f"<div class=e><p>{e(f['text'])}</p></div>")
+                rows.append(f"<article class=entry><p>{e(f['text'])}</p></article>")
                 continue
             head, years, tail = got
+            inst, thesis = _thesis(tail) if strong else (tail, "")
             name = f"<b>{e(head)}</b>" if strong else e(head)
-            rows.append(f"<div class=e><div class=et><span>{name}</span><span class=d>{e(years)}</span></div>"
-                        + (f"<p class=s>{e(tail)}.</p>" if tail else "") + "</div>")
+            rows.append(f"<article class=entry><div class=row><h3>{name}</h3><p class=dates>{e(years)}</p></div>"
+                        + (f"<p class=inst>{e(inst.rstrip('.'))}</p>" if inst else "")
+                        + (f"<p class=note>{e(thesis)}</p>" if thesis else "") + "</article>")
         return "".join(rows)
     sections = [r for r in sec("role") if is_section(r)]
     for r in sections:
@@ -375,29 +446,20 @@ def render_html(fx, ids, title_hint="", tailored=None):
     for kind, label in (("education", "Education"), ("course", "Courses"), ("mentoring", "Mentoring"), ("award", "Awards")):
         fs = sec(kind)
         if fs:
-            parts.append(f"<h2>{label}</h2>" + entries(fs, kind == "education"))
+            parts.append(box(label, entries(fs, kind == "education")))
     kv = [(label, "; ".join(f["text"].rstrip(".") for f in sec(kind))) for kind, label in (("skill", "Skills"), ("language", "Languages")) if sec(kind)]
-    if len(kv) == 1:
-        parts.append(f"<h2>{kv[0][0]}</h2><p>{e(kv[0][1])}</p>")
-    elif kv:
-        parts.append("<h2>" + " and ".join(k for k, _ in kv) + "</h2><div class=kv>"
-                     + "".join(f"<span class=k>{e(k)}</span><span>{e(v)}</span>" for k, v in kv) + "</div>")
+    if kv:
+        parts.append(box(" and ".join(k for k, _ in kv) if len(kv) > 1 else kv[0][0],
+                         "<div class=kv>" + "".join((f"<p><b>{e(k)}:</b> {e(v)}</p>" if len(kv) > 1 else f"<p>{e(v)}</p>") for k, v in kv) + "</div>"))
     for r in sections:
         if r.get("extra"):
             section(r)
-    css = BASE_CSS + """
-@page{size:A4;margin:11mm 14mm}body{font-size:9.8pt;line-height:1.38}
-.sum{margin:9px 0 0;font-size:10.2pt;line-height:1.42}
-h2{font-size:8.6pt;text-transform:uppercase;letter-spacing:.12em;color:var(--acc);margin:12px 0 5px;padding-bottom:2px;border-bottom:1px solid var(--line);break-after:avoid}
-.e{margin:0 0 6px;break-inside:avoid}.et{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.et b{font-size:10.2pt}.d{color:var(--mute);font-size:8.8pt;white-space:nowrap}.s{color:var(--mute);font-size:9pt;margin:1px 0 0}
-h2+.s{margin:-2px 0 3px}ul{margin:3px 0 0 14px;padding:0}li{margin:0 0 2px}li::marker{color:var(--acc)}
-.kv{display:grid;grid-template-columns:24mm 1fr;gap:3px 10px}.k{color:var(--mute)}"""
-    return f"<!doctype html><html><head><meta charset=utf-8><title>{e(p.get('name', ''))} {e(title_hint)}</title><style>{css}</style></head><body>{''.join(parts)}</body></html>"
+    return (f"<!doctype html><html lang=en><head><meta charset=utf-8><title>{e(p.get('name', ''))} {e(title_hint)}</title>"
+            f"<style>{BASE_CSS}{CV_CSS}</style></head><body><main>{''.join(parts)}</main></body></html>")
 
 
 def render_letter_html(fx, paragraphs, company, title, date=None, salutation=None, headline=None):
-    """Cover letter in the résumé's style. Paragraph text is the packet's, verbatim."""
+    """Cover letter in the résumé's style (same header, no photo). Paragraph text is the packet's, verbatim."""
     import datetime as dt
     e = html.escape
     p = fx.get("person", {})
@@ -406,17 +468,17 @@ def render_letter_html(fx, paragraphs, company, title, date=None, salutation=Non
     greet = salutation if salutation and re.fullmatch(r"Dear [^<>\n]{2,60},?", salutation) else f"Dear {company} team"
     greet = greet.rstrip(",") + ","
     body = "".join(f"<p>{e(t)}</p>" for t in paragraphs)
-    reach = " · ".join(e(x) for x in (p.get("email", ""), p.get("phone", ""), (p.get("links") or [""])[0]) if x)
     css = BASE_CSS + """
-@page{size:A4;margin:18mm 24mm 18mm}body{font-size:10.8pt;line-height:1.55}
-.to{display:flex;justify-content:space-between;align-items:flex-end;margin:20px 0 16px;color:var(--mute);font-size:9.6pt;line-height:1.45}
-.to b{color:var(--ink)}.re{font-weight:700;font-size:11.5pt;margin:0 0 14px}.body p{margin:0 0 10px}
-.sign{margin-top:18px}.sign b{display:block;margin-top:2px}.sign .c{margin-top:2px}"""
-    return (f"<!doctype html><html><head><meta charset=utf-8><title>{e(name)} – cover letter, {e(title)}, {e(company)}</title>"
+@page{size:A4;margin:16mm 22mm 16mm}body{font-size:10.6pt;line-height:1.55}.name{font-size:22pt}.head{font-size:11.5pt}
+.mast{grid-template-columns:1fr;border-bottom:1.5pt solid var(--rule);padding-bottom:4mm}
+.to{display:flex;justify-content:space-between;align-items:flex-end;margin:7mm 0 5mm;color:var(--mute);font-size:9.6pt;line-height:1.45}
+.to b{color:var(--ink)}.re{font-weight:700;font-size:11.5pt;margin:0 0 4mm}.body{max-width:150mm}.body p{margin:0 0 3.2mm}
+.sign{margin-top:6mm}.sign b{display:block;margin-top:1mm}"""
+    return (f"<!doctype html><html lang=en><head><meta charset=utf-8><title>{e(name)} – cover letter, {e(title)}, {e(company)}</title>"
             f"<style>{css}</style></head><body>{_header(fx, headline)}"
             f"<div class=to><div><b>{e(company)}</b><br>Hiring team</div><div>{d.day} {d:%B %Y}</div></div>"
             f"<p class=re>Application for {e(title)}</p><div class=body><p>{e(greet)}</p>{body}</div>"
-            f"<div class=sign>Kind regards,<b>{e(name)}</b><p class=c>{reach}</p></div></body></html>")
+            f"<div class=sign>Kind regards,<b>{e(name)}</b></div></body></html>")
 
 
 def render_letter(fx, paragraphs, company, title, name, salutation=None, headline=None):
