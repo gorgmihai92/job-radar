@@ -1436,6 +1436,14 @@ def test_remote_where_allowed():
     assert pipeline.rule_check(cfg, J(location="Remote only")) is None and pipeline.rule_check(cfg, J(location="Europe (Remote)")) is None
 
 
+def test_writing_voice():
+    from radar import llm
+    base = llm.packet_system({}, "[f] x")
+    assert "180 to 260 words" in base and "own voice" not in base
+    mine = llm.packet_system({"writing": {"voice": "- Short and direct.", "letter_words": "150 to 220"}}, "[f] x")
+    assert "150 to 220 words" in mine and "- Short and direct.\n\n<facts>" in mine
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:
