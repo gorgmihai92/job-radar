@@ -20,7 +20,7 @@ time. Commands run from the Job Radar folder (the one with `radar/` and `pyproje
   Settings → Keys. If they paste one here anyway, tell them to replace it there and not to reuse the pasted one.
 - Never apply, send a message, create an account or submit a form for them. The page gives them the packet; they apply.
 - Anything that costs money (a search with Treg, scoring, packets) runs only when they ask; say roughly what it
-  costs first, from the README's Costs table.
+  costs first, from the README's "What it costs" table.
 
 ## 1. Install or repair (first time, after a move, or when a command fails to start)
 
@@ -95,8 +95,8 @@ they are; say so.
 2. `git status --porcelain --untracked-files=no`: if code files changed locally, show which and ask before going on
    (never discard them).
 3. `BEFORE=$(git rev-parse HEAD)`, then `git fetch --tags --force origin`. If git asks for a password or says the
-   repository is not found, the person needs access: while the repository is private, the README's "Access" step
-   (an invitation, then a GitHub token kept in the Mac's keychain); stop there.
+   repository is not found, check `git remote get-url origin` (it must be https://github.com/gorgmihai92/job-radar,
+   a public repository that needs no sign-in); show them what it is and stop there.
 4. If `git rev-parse "$LATEST^{commit}"` is `$BEFORE`: they have the latest release; say so and stop.
 5. If `git symbolic-ref -q HEAD` succeeds, this copy is on a branch (installed before the first release, or a
    contributor's working copy): ask whether to move it to the release; a contributor says no. If

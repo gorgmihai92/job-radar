@@ -35,6 +35,8 @@ person confirms it. Never add a claim, number, skill, tool, domain or seniority 
   folder to their own Mac (AirDrop into their Job Radar's `profiles/`, then `chmod -R go-rwx` it there), then delete
   it from the helper's Mac. On the helper's Mac, do not start the page for it (no `service on`, no daily search); if
   it was started, run `.venv/bin/radar --profile <name> service off` before deleting the folder.
+  Not a helper's computer: two people who both use this Mac and this macOS account (each says so). Then each
+  builds their own profile here in their own words, the profile stays here, and its page starts as usual.
 - New profile only, also ask these (use AskUserQuestion where the options fit; `interests` and `avoid` may be empty):
   `based_in` (city, country) · `remote` (europe / worldwide / my-country / no) · `relocate_to` (places, `;`-separated)
   · `work_rights` (e.g. EU; UK) · `languages` (with levels) · `seniority` (entry, junior, mid, senior, lead,
