@@ -21,6 +21,13 @@ if ! .venv/bin/python -P -c 'import os, sys, anthropic, truststore, radar; sys.e
   rm -rf .venv
   "$PY" -m venv .venv && .venv/bin/pip install -q -e . || { echo "Install failed (see above)."; read -r -p "Press Enter to close." _; exit 1; }
 fi
+# the privacy guard: git refuses any commit or push with someone's profile data (radar/guard.py)
+if xcode-select -p >/dev/null 2>&1; then
+  if [ -d .git ]; then git config core.hooksPath .githooks 2>/dev/null; fi
+  # the privacy guard of any other clone on this Mac must know these profiles too (a zip copy included)
+  git config --global --get-all jobradar.profiles 2>/dev/null | grep -qxF "$PWD/profiles" \
+    || git config --global --add jobradar.profiles "$PWD/profiles" 2>/dev/null
+fi
 case "$PWD/" in
   "$HOME/Documents/"*|"$HOME/Desktop/"*|"$HOME/Downloads/"*|"$HOME/Library/Mobile Documents/"*|"$HOME/Library/CloudStorage/"*)
     echo ""

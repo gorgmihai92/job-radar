@@ -1,0 +1,21 @@
+# The maintainer approves every change. The lines below name the parts people rely on most.
+*                          @gorgmihai92
+
+# The search: hard rules, queries, defaults, and the reference that records how it behaves
+radar/pipeline.py          @gorgmihai92
+radar/sources.py           @gorgmihai92
+radar/onboard.py           @gorgmihai92
+radar/defaults.toml        @gorgmihai92
+tests/fixtures/            @gorgmihai92
+
+# The interface and its rules
+radar/app.py               @gorgmihai92
+radar/settings.py          @gorgmihai92
+radar/setup.py             @gorgmihai92
+radar/uicheck.py           @gorgmihai92
+
+# What people's Claude follows, the privacy guard, and the checks themselves
+radar/guard.py             @gorgmihai92
+.githooks/                 @gorgmihai92
+.claude/skills/            @gorgmihai92
+.github/                   @gorgmihai92

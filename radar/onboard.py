@@ -308,7 +308,7 @@ def config_from_answers(ans, target, port, dcfg):
         for v in (pl.get("city"), pl.get("country")):
             if v and v.lower() not in allow:
                 allow.append(v.lower())
-    for c in mine:  # their own countries' short names count too (UK, USA)
+    for c in sorted(mine):  # their own countries' short names count too (UK, USA); sorted: the same order every time
         for a, full in COUNTRY_ALIASES.items():
             if full == c and a not in allow:
                 allow.append(a)
@@ -739,7 +739,8 @@ def write_profile(name, data, update=False, log=print):
     """Write a profile from a Claude session's work (the job-radar-profile skill).
     data = {"draft": FACTS_SCHEMA, "check": CHECK_SCHEMA, "legend": "what each source label means",
             "settled": [fact ids the person confirmed in the conversation],
-            "answers": {QUESTIONS keys} and "target": TARGET_SCHEMA (new profile only)}.
+            "answers": {QUESTIONS keys} and "target": TARGET_SCHEMA (new profile only),
+            "writing": {"voice", "letter_words"} (optional, new profile only: [writing] in config.toml)}.
     The session reads the documents and runs the independent check; this applies the same rules as `radar init`:
     the check's verdicts, holds on everything to confirm, the config from the answers. update=True rewrites only
     facts.toml of an existing profile: a dated copy is kept, lines still on hold stay held, the person's own
@@ -793,6 +794,9 @@ def write_profile(name, data, update=False, log=print):
         target.setdefault("exclude_title_words", [])
         port = _free_port(name)
         cfg = config_from_answers(ans, target, port, dcfg)
+        writing = _writing(data.get("writing"))
+        if writing:
+            cfg["writing"] = writing
         config_text = (f"# Settings for {name}, made in Claude on {dt.date.today().isoformat()}. Shared defaults are in radar/defaults.toml;\n"
                        "# anything here overrides them. Lanes seed the database on the first run; after that, edit them on the Search tab (Kinds of work).\n\n"
                        + tomlw.dumps(cfg, table_arrays=("lanes",)))
@@ -829,6 +833,16 @@ def write_profile(name, data, update=False, log=print):
                      legend=data.get("legend"), base_person=(old_doc.get("person") if update else None),
                      base_variants=({k: v for k, v in old_doc.get("variants", {}).items()} if update else None))
     parsed = tomllib.loads(text)
+    try:                                # text that cannot be saved (a lone surrogate) is refused before any folder is made
+        text.encode()
+        if not update:
+            config_text.encode()
+            answers_text = json.dumps({k: v for k, v in ans.items() if k != "use_shell_keys"}, ensure_ascii=False)
+            answers_text.encode()
+    except UnicodeEncodeError as ex:
+        raise SystemExit(f"The input has text that cannot be saved ({ex.reason}); nothing was written.")
+    if update and data.get("writing"):
+        log("writing: left as it is; on an update, change [writing] in config.toml by hand")
     parsed.setdefault("variants", {"full": {"label": "Full CV", "tags": ["*"]}})
     parsed["by_id"] = {f["id"]: f for f in parsed.get("fact", [])}
     probs = facts_mod.check(parsed)
@@ -849,7 +863,7 @@ def write_profile(name, data, update=False, log=print):
             p.config_path.write_text(config_text)
             if not p.env_path.exists():
                 p.write_env({})                 # keys are added on the page, never in a chat
-            (p.data / "answers.json").write_text(json.dumps({k: v for k, v in ans.items() if k != "use_shell_keys"}, ensure_ascii=False))
+            (p.data / "answers.json").write_text(answers_text)
         tmp = p.facts_path.with_suffix(".tmp")
         tmp.write_text(text)
         tmp.replace(p.facts_path)                # facts.toml last: its presence means the profile exists
@@ -864,6 +878,32 @@ def write_profile(name, data, update=False, log=print):
     if not update:
         out.update(port=cfg["server"]["port"], lanes=len(cfg["lanes"]))
     log(json.dumps(out))
+    return out
+
+
+LETTER_WORDS = re.compile(r"[0-9]{2,3} to [0-9]{2,3}")
+
+
+def _writing(w):
+    """The person's own writing voice and letter length ([writing] in config.toml), checked: -> dict or {}."""
+    if w in (None, {}):
+        return {}
+    if not isinstance(w, dict) or set(w) - {"voice", "letter_words"}:
+        raise SystemExit("\"writing\" takes only \"voice\" (text) and \"letter_words\" (like \"180 to 260\").")
+    out = {}
+    if str(w.get("voice") or "").strip():
+        if not isinstance(w["voice"], str) or len(w["voice"]) > 1500:
+            raise SystemExit("writing.voice must be text of at most 1500 characters (a few short lines).")
+        w = {**w, "voice": w["voice"].replace("\r\n", "\n")}
+        if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", w["voice"]):
+            raise SystemExit("writing.voice has control characters; keep it plain lines of text.")
+        out["voice"] = w["voice"].strip()
+    if str(w.get("letter_words") or "").strip():
+        lw = str(w["letter_words"]).strip()
+        lo_hi = [int(x) for x in re.findall(r"[0-9]+", lw)]
+        if not LETTER_WORDS.fullmatch(lw) or not 80 <= lo_hi[0] < lo_hi[1] <= 400:
+            raise SystemExit(f"writing.letter_words looks like \"180 to 260\" (between 80 and 400 words), not {lw!r}.")
+        out["letter_words"] = lw
     return out
 
 

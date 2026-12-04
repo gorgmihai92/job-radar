@@ -6,8 +6,10 @@
                          write a profile drafted and checked in Claude (the job-radar-profile skill)
   profiles               list profiles
   check                  check the profile's facts, keys and settings without spending anything
-  run [--fixture FILE]   fetch, apply hard rules, score, update the radar
+  run [--fixture FILE]   fetch, apply hard rules, score, update the radar (refused while another search runs;
+                         --force runs it anyway)
   score                  score jobs an earlier run left unscored (no fetching)
+  status                 whether a search is running now (exit 3 if so)
   serve                  the local web page (port from the profile's config); with no profile yet, the setup page
   open                   start the page if needed and open it in the browser (setup page on a new install)
   preview-setup          try the setup page as a new person sees it: a throwaway folder, Claude stubbed, nothing paid
@@ -15,11 +17,13 @@
   schedule [HH:MM] [--weekdays]   write a macOS launchd job that runs `run` every day (or Mon-Fri)
   service on|off         keep the web page running in the background (starts at login, restarts if it stops)
 
-With one profile, --profile can be left out. RADAR_PROFILE also picks one.
+With one profile, --profile can be left out. RADAR_PROFILE also picks one. With several, `open` (and so
+setup.command) asks whose radar to open.
 """
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from . import profile
@@ -84,6 +88,10 @@ def main(argv):
     if cmd in ("serve", "open") and not name and not os.environ.get("RADAR_PROFILE") \
             and not [n for n in profile.names() if n != profile.EXAMPLE]:
         return setup_mode(cmd == "open")
+    if cmd == "open" and not name and not os.environ.get("RADAR_PROFILE"):
+        real = [n for n in profile.names() if n != profile.EXAMPLE]
+        if len(real) > 1:                 # several people on one computer: setup.command asks whose radar to open
+            name = choose_profile(real)
     p = profile.activate(profile.resolve(name))
     if not p.exists():
         raise SystemExit(f"Profile {p.name!r} has no facts.toml at {p.root}. Create it with: radar init {p.name} --cv FILE")
@@ -93,8 +101,16 @@ def main(argv):
     con = db.connect()
     db.seed_lanes(con, cfg.get("lanes", []))
 
+    busy = con.execute("SELECT started FROM runs WHERE finished IS NULL AND started > ?", (time.time() - 1800,)).fetchone()
+    since = time.strftime('%H:%M', time.localtime(busy[0])) if busy else ""
+    if cmd == "status":                 # before restarting the page (an update): a search in progress would be cut short
+        print(f"A search is running (started at {since})." if busy else "No search is running.")
+        return 3 if busy else 0
     if cmd == "run":
         fx = _pop_flag(argv, "--fixture")
+        if busy and not fx and "--force" not in argv:     # the page, the daily job or Claude: one paid search at a time
+            print(f"A search is already running (started at {since}). Its roles appear on the Radar when it is done.")
+            return 3
         return 0 if pipeline.safe_run(con, cfg, fixture=fx) else 1      # a crash closes its run, so the page does not wait on it
     if cmd == "score":
         return 0 if pipeline.safe_run(con, cfg, fetch=False) else 1
@@ -146,6 +162,24 @@ def main(argv):
         return service(p, cfg, argv[1] if len(argv) > 1 else "")
     print(__doc__)
     return 2
+
+
+def choose_profile(real, ask=input):
+    """Whose radar to open, asked in the window setup.command runs in. Each profile keeps its own page and port."""
+    print("\nSeveral people use Job Radar on this computer. Whose radar should open?")
+    for i, n in enumerate(real, 1):
+        print(f"  {i}. {n}")
+    for _ in range(5):
+        try:
+            a = ask(f"Type a number from 1 to {len(real)} and press Enter: ").strip().lower()
+        except EOFError:
+            break
+        if a.isdigit() and 1 <= int(a) <= len(real):
+            return real[int(a) - 1]
+        if a in real:
+            return a
+        print(f"{a!r} is not one of the numbers above.")
+    raise SystemExit("No profile chosen. Run it again, or open one with: radar --profile <name> open")
 
 
 def schedule(p, argv):

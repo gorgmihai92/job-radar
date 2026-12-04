@@ -233,7 +233,7 @@ def packet_system(cfg, facts_text):
     w = cfg.get("writing") or {}
     text = PACKET_SYSTEM.format(facts=facts_text, letter_words=str(w.get("letter_words") or "180 to 260"))
     if str(w.get("voice") or "").strip():
-        text = text.replace("<facts>", "The candidate's own voice, from their essays and thesis; write every line in it, within all the rules above:\n"
+        text = text.replace("<facts>", "The candidate's own voice, from their own writing: a style guide only (it adds no facts); write every line in it, within all the rules above:\n"
                             + str(w["voice"]).strip() + "\n\n<facts>", 1)
     return text
 

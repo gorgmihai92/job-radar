@@ -1,0 +1,955 @@
+{
+ "board_queries": [
+  "designer",
+  "UX"
+ ],
+ "defaults": {
+  "models": {
+   "jobs_per_score_call": 10,
+   "lanes": "claude-sonnet-5-5",
+   "max_desc_chars": 3000,
+   "onboard_check": "claude-opus-5-5",
+   "onboard_draft": "claude-sonnet-5-5",
+   "packet": "claude-sonnet-5-5",
+   "score": "claude-haiku-5-5"
+  },
+  "notify": {
+   "enabled": true,
+   "min_fit": 9
+  },
+  "prices": {
+   "claude-haiku-5-5": {
+    "cache_read": 0.01,
+    "input": 0.1,
+    "output": 0.5
+   },
+   "claude-opus-5-5": {
+    "cache_read": 0.2,
+    "input": 4.0,
+    "output": 20.0
+   },
+   "claude-sonnet-5-5": {
+    "cache_read": 0.1,
+    "input": 2.0,
+    "output": 10.0
+   }
+  },
+  "rules": {
+   "allow_locations": [
+    "remote"
+   ],
+   "avoid_companies": [],
+   "card_days": 21,
+   "exclude_location_words": [],
+   "exclude_title_words": [
+    "intern",
+    "internship",
+    "working student",
+    "werkstudent",
+    "praktikant",
+    "praktikum",
+    "junior",
+    "jr",
+    "apprentice",
+    "trainee",
+    "graduate",
+    "entry level",
+    "entry-level"
+   ],
+   "fit_threshold": 6,
+   "junior_lanes": [],
+   "junior_ok_for": [],
+   "liveness_days": 7,
+   "max_age_days": 30,
+   "max_per_company": 3,
+   "remote_any_country": false,
+   "remote_blocked_if_only": [],
+   "remote_ok": true,
+   "remote_only_in": [],
+   "remote_where_allowed": false
+  },
+  "server": {
+   "port": 8787,
+   "require_key": true
+  },
+  "sources": {
+   "himalayas": true,
+   "jobicy": true,
+   "jobicy_geo": "europe",
+   "jobicy_industry": "",
+   "jobtech_se": false,
+   "queries": [],
+   "remoteok": true,
+   "remoteok_tag": "",
+   "wwr": true,
+   "wwr_categories": [
+    "remote-design-jobs",
+    "remote-product-jobs"
+   ]
+  },
+  "treg": {
+   "cost_per_job": 0.0015,
+   "enabled": "auto",
+   "every_days": 1,
+   "exclude_job_board": [],
+   "experience_levels": [
+    "Mid-Level",
+    "Senior",
+    "Principal / Staff / Lead"
+   ],
+   "extra_lane_weight": 5,
+   "extra_query_limit": 5,
+   "first_run_days": 14,
+   "main_lane_weight": 7,
+   "max_cost_per_run": 0.1,
+   "onsite_places": [],
+   "per_query_limit": 10,
+   "remote": true,
+   "remote_geo": [],
+   "title_filter": []
+  },
+  "watchlist": {
+   "ashby": [],
+   "greenhouse": [],
+   "lever": []
+  }
+ },
+ "new_profile_settings": {
+  "Berlin, remote in my country": {
+   "lanes": [
+    {
+     "description": "d",
+     "id": "a",
+     "name": "A",
+     "phrases": [
+      "x"
+     ],
+     "weight": 7.0
+    }
+   ],
+   "rules": {
+    "allow_locations": [
+     "remote",
+     "berlin",
+     "germany"
+    ],
+    "avoid_companies": [],
+    "exclude_location_words": [],
+    "exclude_title_words": [
+     "intern",
+     "internship",
+     "working student",
+     "werkstudent",
+     "praktikant",
+     "praktikum",
+     "junior",
+     "jr",
+     "apprentice",
+     "trainee",
+     "graduate",
+     "entry level",
+     "entry-level",
+     "engineer"
+    ],
+    "remote_blocked_if_only": [],
+    "remote_ok": true,
+    "remote_only_in": [
+     "Germany"
+    ]
+   },
+   "server": {
+    "port": 8787
+   },
+   "treg": {
+    "experience_levels": [
+     "Senior",
+     "Principal / Staff / Lead"
+    ],
+    "onsite_places": [
+     {
+      "city": "Berlin",
+      "country": "Germany"
+     }
+    ],
+    "remote": true,
+    "remote_geo": [
+     {
+      "country": "Germany"
+     }
+    ],
+    "title_filter": [
+     "designer"
+    ]
+   }
+  },
+  "Bucharest, remote worldwide": {
+   "lanes": [
+    {
+     "description": "d",
+     "id": "a",
+     "name": "A",
+     "phrases": [
+      "x"
+     ],
+     "weight": 7.0
+    }
+   ],
+   "rules": {
+    "allow_locations": [
+     "remote",
+     "europe",
+     "emea",
+     "eu",
+     "worldwide",
+     "anywhere",
+     "global",
+     "bucharest",
+     "romania"
+    ],
+    "avoid_companies": [],
+    "exclude_location_words": [
+     "us only",
+     "usa only",
+     "united states only",
+     "us-based",
+     "canada only"
+    ],
+    "exclude_title_words": [
+     "intern",
+     "internship",
+     "working student",
+     "werkstudent",
+     "praktikant",
+     "praktikum",
+     "engineer"
+    ],
+    "remote_blocked_if_only": [
+     "United Kingdom",
+     "UK",
+     "United States",
+     "USA",
+     "Canada",
+     "Mexico",
+     "Brazil",
+     "Argentina",
+     "Colombia",
+     "Chile",
+     "India",
+     "Philippines",
+     "Australia",
+     "New Zealand",
+     "Japan",
+     "Singapore",
+     "China",
+     "South Africa"
+    ],
+    "remote_ok": true,
+    "remote_only_in": []
+   },
+   "server": {
+    "port": 8787
+   },
+   "treg": {
+    "experience_levels": [
+     "Junior / Associate",
+     "Mid-Level",
+     "Senior"
+    ],
+    "onsite_places": [
+     {
+      "city": "Bucharest",
+      "country": "Romania"
+     }
+    ],
+    "remote": true,
+    "remote_geo": [],
+    "title_filter": [
+     "designer"
+    ]
+   }
+  },
+  "Cluj, no remote": {
+   "lanes": [
+    {
+     "description": "d",
+     "id": "a",
+     "name": "A",
+     "phrases": [
+      "x"
+     ],
+     "weight": 7.0
+    }
+   ],
+   "rules": {
+    "allow_locations": [
+     "cluj-napoca",
+     "romania"
+    ],
+    "avoid_companies": [],
+    "exclude_location_words": [],
+    "exclude_title_words": [
+     "engineer"
+    ],
+    "remote_blocked_if_only": [],
+    "remote_ok": false,
+    "remote_only_in": []
+   },
+   "server": {
+    "port": 8787
+   },
+   "treg": {
+    "experience_levels": [
+     "Entry-Level"
+    ],
+    "onsite_places": [
+     {
+      "city": "Cluj-Napoca",
+      "country": "Romania"
+     }
+    ],
+    "remote": false,
+    "remote_geo": [],
+    "title_filter": [
+     "designer"
+    ]
+   }
+  },
+  "Lisbon, remote Europe, moves to Copenhagen": {
+   "lanes": [
+    {
+     "description": "d",
+     "id": "a",
+     "name": "A",
+     "phrases": [
+      "x"
+     ],
+     "weight": 7.0
+    }
+   ],
+   "rules": {
+    "allow_locations": [
+     "remote",
+     "europe",
+     "emea",
+     "eu",
+     "lisbon",
+     "portugal",
+     "copenhagen",
+     "denmark"
+    ],
+    "avoid_companies": [
+     "Some Co"
+    ],
+    "exclude_location_words": [
+     "us only",
+     "usa only",
+     "united states only",
+     "us-based",
+     "canada only"
+    ],
+    "exclude_title_words": [
+     "intern",
+     "internship",
+     "working student",
+     "werkstudent",
+     "praktikant",
+     "praktikum",
+     "junior",
+     "jr",
+     "apprentice",
+     "trainee",
+     "graduate",
+     "entry level",
+     "entry-level",
+     "engineer"
+    ],
+    "remote_blocked_if_only": [
+     "United Kingdom",
+     "UK",
+     "United States",
+     "USA",
+     "Canada",
+     "Mexico",
+     "Brazil",
+     "Argentina",
+     "Colombia",
+     "Chile",
+     "India",
+     "Philippines",
+     "Australia",
+     "New Zealand",
+     "Japan",
+     "Singapore",
+     "China",
+     "South Africa"
+    ],
+    "remote_ok": true,
+    "remote_only_in": []
+   },
+   "server": {
+    "port": 8787
+   },
+   "treg": {
+    "experience_levels": [
+     "Mid-Level",
+     "Senior"
+    ],
+    "onsite_places": [
+     {
+      "city": "Lisbon",
+      "country": "Portugal"
+     },
+     {
+      "city": "Copenhagen",
+      "country": "Denmark"
+     }
+    ],
+    "remote": true,
+    "remote_geo": [
+     {
+      "city": "Europe"
+     }
+    ],
+    "title_filter": [
+     "designer"
+    ]
+   }
+  }
+ },
+ "rules": {
+  "'intern' inside a word": "kept",
+  "Treg, posted 61 days ago (listed means open)": "kept",
+  "avoid-list company": "avoid-list company",
+  "company board, posted 61 days ago": "kept",
+  "excluded word: engineer": "excluded title word",
+  "excluded word: intern": "excluded title word",
+  "excluded word: junior": "excluded title word",
+  "free board, graphic designer (-graphic)": "title filter",
+  "free board, posted 2 days ago": "kept",
+  "free board, posted 61 days ago": "too old",
+  "free board, title in the filter": "kept",
+  "free board, title outside the filter": "title filter",
+  "hybrid Bucharest": "kept",
+  "junior researcher": "excluded title word",
+  "lane title, remote EMEA tagged US": "kept",
+  "lane title, remote Europe": "kept",
+  "lane title, remote, no place": "kept",
+  "on-site Berlin": "location",
+  "on-site Bucharest": "kept",
+  "on-site Cluj": "kept",
+  "on-site Copenhagen": "kept",
+  "on-site Lisbon": "location",
+  "on-site London": "location",
+  "on-site Seoul": "location",
+  "remote, APAC": "kept",
+  "remote, LATAM": "kept",
+  "remote, US and Romania (text)": "kept",
+  "remote, US only (text)": "location",
+  "remote, must live in Romania": "kept",
+  "remote, must live in UK": "location",
+  "remote, tagged Germany": "kept",
+  "remote, tagged Romania": "kept",
+  "remote, tagged US only": "location"
+ },
+ "rules_by_new_profile": {
+  "Berlin, remote in my country": {
+   "'intern' inside a word": "location",
+   "Treg, posted 61 days ago (listed means open)": "location",
+   "avoid-list company": "location",
+   "company board, posted 61 days ago": "location",
+   "excluded word: engineer": "excluded title word",
+   "excluded word: intern": "excluded title word",
+   "excluded word: junior": "excluded title word",
+   "free board, graphic designer (-graphic)": "location",
+   "free board, posted 2 days ago": "location",
+   "free board, posted 61 days ago": "location",
+   "free board, title in the filter": "location",
+   "free board, title outside the filter": "location",
+   "hybrid Bucharest": "location",
+   "junior researcher": "excluded title word",
+   "lane title, remote EMEA tagged US": "location",
+   "lane title, remote Europe": "location",
+   "lane title, remote, no place": "location",
+   "on-site Berlin": "kept",
+   "on-site Bucharest": "location",
+   "on-site Cluj": "location",
+   "on-site Copenhagen": "location",
+   "on-site Lisbon": "location",
+   "on-site London": "location",
+   "on-site Seoul": "location",
+   "remote, APAC": "location",
+   "remote, LATAM": "location",
+   "remote, US and Romania (text)": "location",
+   "remote, US only (text)": "location",
+   "remote, must live in Romania": "location",
+   "remote, must live in UK": "location",
+   "remote, tagged Germany": "kept",
+   "remote, tagged Romania": "location",
+   "remote, tagged US only": "location"
+  },
+  "Bucharest, remote worldwide": {
+   "'intern' inside a word": "kept",
+   "Treg, posted 61 days ago (listed means open)": "kept",
+   "avoid-list company": "kept",
+   "company board, posted 61 days ago": "kept",
+   "excluded word: engineer": "excluded title word",
+   "excluded word: intern": "excluded title word",
+   "excluded word: junior": "kept",
+   "free board, graphic designer (-graphic)": "kept",
+   "free board, posted 2 days ago": "kept",
+   "free board, posted 61 days ago": "too old",
+   "free board, title in the filter": "kept",
+   "free board, title outside the filter": "title filter",
+   "hybrid Bucharest": "kept",
+   "junior researcher": "kept",
+   "lane title, remote EMEA tagged US": "kept",
+   "lane title, remote Europe": "kept",
+   "lane title, remote, no place": "kept",
+   "on-site Berlin": "location",
+   "on-site Bucharest": "kept",
+   "on-site Cluj": "kept",
+   "on-site Copenhagen": "location",
+   "on-site Lisbon": "location",
+   "on-site London": "location",
+   "on-site Seoul": "location",
+   "remote, APAC": "kept",
+   "remote, LATAM": "kept",
+   "remote, US and Romania (text)": "kept",
+   "remote, US only (text)": "location",
+   "remote, must live in Romania": "kept",
+   "remote, must live in UK": "location",
+   "remote, tagged Germany": "kept",
+   "remote, tagged Romania": "kept",
+   "remote, tagged US only": "location"
+  },
+  "Cluj, no remote": {
+   "'intern' inside a word": "location",
+   "Treg, posted 61 days ago (listed means open)": "location",
+   "avoid-list company": "location",
+   "company board, posted 61 days ago": "location",
+   "excluded word: engineer": "excluded title word",
+   "excluded word: intern": "location",
+   "excluded word: junior": "location",
+   "free board, graphic designer (-graphic)": "location",
+   "free board, posted 2 days ago": "location",
+   "free board, posted 61 days ago": "location",
+   "free board, title in the filter": "location",
+   "free board, title outside the filter": "location",
+   "hybrid Bucharest": "location",
+   "junior researcher": "location",
+   "lane title, remote EMEA tagged US": "location",
+   "lane title, remote Europe": "location",
+   "lane title, remote, no place": "location",
+   "on-site Berlin": "location",
+   "on-site Bucharest": "kept",
+   "on-site Cluj": "kept",
+   "on-site Copenhagen": "location",
+   "on-site Lisbon": "location",
+   "on-site London": "location",
+   "on-site Seoul": "location",
+   "remote, APAC": "location",
+   "remote, LATAM": "location",
+   "remote, US and Romania (text)": "location",
+   "remote, US only (text)": "location",
+   "remote, must live in Romania": "location",
+   "remote, must live in UK": "location",
+   "remote, tagged Germany": "location",
+   "remote, tagged Romania": "location",
+   "remote, tagged US only": "location"
+  },
+  "Lisbon, remote Europe, moves to Copenhagen": {
+   "'intern' inside a word": "kept",
+   "Treg, posted 61 days ago (listed means open)": "kept",
+   "avoid-list company": "kept",
+   "company board, posted 61 days ago": "kept",
+   "excluded word: engineer": "excluded title word",
+   "excluded word: intern": "excluded title word",
+   "excluded word: junior": "excluded title word",
+   "free board, graphic designer (-graphic)": "kept",
+   "free board, posted 2 days ago": "kept",
+   "free board, posted 61 days ago": "too old",
+   "free board, title in the filter": "kept",
+   "free board, title outside the filter": "title filter",
+   "hybrid Bucharest": "location",
+   "junior researcher": "excluded title word",
+   "lane title, remote EMEA tagged US": "kept",
+   "lane title, remote Europe": "kept",
+   "lane title, remote, no place": "kept",
+   "on-site Berlin": "location",
+   "on-site Bucharest": "location",
+   "on-site Cluj": "location",
+   "on-site Copenhagen": "kept",
+   "on-site Lisbon": "kept",
+   "on-site London": "location",
+   "on-site Seoul": "location",
+   "remote, APAC": "kept",
+   "remote, LATAM": "kept",
+   "remote, US and Romania (text)": "location",
+   "remote, US only (text)": "location",
+   "remote, must live in Romania": "location",
+   "remote, must live in UK": "location",
+   "remote, tagged Germany": "kept",
+   "remote, tagged Romania": "kept",
+   "remote, tagged US only": "location"
+  }
+ },
+ "rules_wanted_phrase_and_junior_research": {
+  "'intern' inside a word": "kept",
+  "Treg, posted 61 days ago (listed means open)": "kept",
+  "avoid-list company": "kept",
+  "company board, posted 61 days ago": "kept",
+  "excluded word: engineer": "kept",
+  "excluded word: intern": "excluded title word",
+  "excluded word: junior": "excluded title word",
+  "free board, graphic designer (-graphic)": "title filter",
+  "free board, posted 2 days ago": "kept",
+  "free board, posted 61 days ago": "too old",
+  "free board, title in the filter": "kept",
+  "free board, title outside the filter": "title filter",
+  "hybrid Bucharest": "kept",
+  "junior researcher": "kept",
+  "lane title, remote EMEA tagged US": "kept",
+  "lane title, remote Europe": "kept",
+  "lane title, remote, no place": "kept",
+  "on-site Berlin": "location",
+  "on-site Bucharest": "kept",
+  "on-site Cluj": "kept",
+  "on-site Copenhagen": "kept",
+  "on-site Lisbon": "location",
+  "on-site London": "location",
+  "on-site Seoul": "location",
+  "remote, APAC": "kept",
+  "remote, LATAM": "kept",
+  "remote, US and Romania (text)": "kept",
+  "remote, US only (text)": "location",
+  "remote, must live in Romania": "kept",
+  "remote, must live in UK": "location",
+  "remote, tagged Germany": "kept",
+  "remote, tagged Romania": "kept",
+  "remote, tagged US only": "location"
+ },
+ "sample_jobs": {
+  "AI Solutions Designer": {
+   "fit": null,
+   "lane": null,
+   "reason": "too old",
+   "status": "filtered"
+  },
+  "Community Lead": {
+   "fit": null,
+   "lane": null,
+   "reason": "location",
+   "status": "filtered"
+  },
+  "Foresight Research Strategist": {
+   "fit": null,
+   "lane": null,
+   "reason": "title filter",
+   "status": "filtered"
+  },
+  "International Partnerships Manager": {
+   "fit": null,
+   "lane": null,
+   "reason": "title filter",
+   "status": "filtered"
+  },
+  "Marketing Intern": {
+   "fit": null,
+   "lane": null,
+   "reason": "excluded title word",
+   "status": "filtered"
+  },
+  "Senior Accountant": {
+   "fit": null,
+   "lane": null,
+   "reason": "title filter",
+   "status": "filtered"
+  },
+  "Senior Product Designer": {
+   "fit": 10.0,
+   "lane": "product-design",
+   "reason": null,
+   "status": "scored"
+  }
+ },
+ "treg_queries": [
+  {
+   "body": {
+    "lexical": {
+     "days_ago": 14,
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Europe"
+      }
+     ],
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Remote"
+     ]
+    },
+    "limit": 10,
+    "vector": {
+     "query": "Kinds of work: Product design (senior product designer, lead product designer): Designing complex products and design systems. Candidate: SUMMARY"
+    }
+   },
+   "label": "main/remote",
+   "max_jobs": 10,
+   "tool": "hirebase.jobs.match"
+  },
+  {
+   "body": {
+    "lexical": {
+     "days_ago": 14,
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Bucharest",
+       "country": "Romania"
+      },
+      {
+       "country": "Denmark"
+      }
+     ],
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Hybrid",
+      "In-Person"
+     ]
+    },
+    "limit": 10,
+    "vector": {
+     "query": "Kinds of work: Product design (senior product designer, lead product designer): Designing complex products and design systems. Candidate: SUMMARY"
+    }
+   },
+   "label": "main/on-site",
+   "max_jobs": 10,
+   "tool": "hirebase.jobs.match"
+  },
+  {
+   "body": {
+    "lexical": {
+     "days_ago": 14,
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Europe"
+      }
+     ],
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Remote"
+     ]
+    },
+    "limit": 5,
+    "vector": {
+     "query": "Kinds of work: Research and strategy (foresight research strategist): Research, foresight and strategy. Candidate: SUMMARY"
+    }
+   },
+   "label": "extra/remote",
+   "max_jobs": 5,
+   "tool": "hirebase.jobs.match"
+  },
+  {
+   "body": {
+    "lexical": {
+     "days_ago": 14,
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Bucharest",
+       "country": "Romania"
+      },
+      {
+       "country": "Denmark"
+      }
+     ],
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Hybrid",
+      "In-Person"
+     ]
+    },
+    "limit": 5,
+    "vector": {
+     "query": "Kinds of work: Research and strategy (foresight research strategist): Research, foresight and strategy. Candidate: SUMMARY"
+    }
+   },
+   "label": "extra/on-site",
+   "max_jobs": 5,
+   "tool": "hirebase.jobs.match"
+  }
+ ],
+ "treg_queries_later": [
+  {
+   "body": {
+    "lexical": {
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Europe"
+      }
+     ],
+     "ingested_after": "2026-03-01T08:00:00+00:00",
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Remote"
+     ]
+    },
+    "limit": 10,
+    "vector": {
+     "query": "Kinds of work: Product design (senior product designer, lead product designer): Designing complex products and design systems. Candidate: SUMMARY"
+    }
+   },
+   "label": "main/remote"
+  },
+  {
+   "body": {
+    "lexical": {
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Bucharest",
+       "country": "Romania"
+      },
+      {
+       "country": "Denmark"
+      }
+     ],
+     "ingested_after": "2026-03-01T08:00:00+00:00",
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Hybrid",
+      "In-Person"
+     ]
+    },
+    "limit": 10,
+    "vector": {
+     "query": "Kinds of work: Product design (senior product designer, lead product designer): Designing complex products and design systems. Candidate: SUMMARY"
+    }
+   },
+   "label": "main/on-site"
+  },
+  {
+   "body": {
+    "lexical": {
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Europe"
+      }
+     ],
+     "ingested_after": "2026-03-01T08:00:00+00:00",
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Remote"
+     ]
+    },
+    "limit": 5,
+    "vector": {
+     "query": "Kinds of work: Research and strategy (foresight research strategist): Research, foresight and strategy. Candidate: SUMMARY"
+    }
+   },
+   "label": "extra/remote"
+  },
+  {
+   "body": {
+    "lexical": {
+     "experience_levels": [
+      "Mid-Level",
+      "Senior",
+      "Principal / Staff / Lead"
+     ],
+     "geo_locations": [
+      {
+       "city": "Bucharest",
+       "country": "Romania"
+      },
+      {
+       "country": "Denmark"
+      }
+     ],
+     "ingested_after": "2026-03-01T08:00:00+00:00",
+     "job_titles": [
+      "designer",
+      "UX",
+      "-engineer",
+      "-graphic"
+     ],
+     "location_types": [
+      "Hybrid",
+      "In-Person"
+     ]
+    },
+    "limit": 5,
+    "vector": {
+     "query": "Kinds of work: Research and strategy (foresight research strategist): Research, foresight and strategy. Candidate: SUMMARY"
+    }
+   },
+   "label": "extra/on-site"
+  }
+ ]
+}

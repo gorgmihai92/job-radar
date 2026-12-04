@@ -475,9 +475,11 @@ def page(title, body, on="", ready=True):
         who = ""
     note = PREVIEW_NOTE if setup.PREVIEW else (banner(on) if ready else "")
     body = body.replace("<table", "<div class=tw><table").replace("</table>", "</table></div>")   # wide tables scroll, not the page
+    who_title = f" title='Profile: {e(name)}'" if name else ""     # outside the f-string below: Python 3.11 cannot nest them
+    who_tag = f"<span class=m style='margin-right:10px'>{e(who)}</span>" if who else ""
     return (f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{e(title)} · Job Radar</title><style>{CSS}{setup.SETUP_CSS}</style></head>"
-            f"<body><nav aria-label='Job Radar'><div class=in><b{f" title='Profile: {e(name)}'" if name else ""}>Job Radar</b>{f"<span class=m style='margin-right:10px'>{e(who)}</span>" if who else ""}{nav}{run}<span class=brk></span>{quiet}</div></nav>"
+            f"<body><nav aria-label='Job Radar'><div class=in><b{who_title}>Job Radar</b>{who_tag}{nav}{run}<span class=brk></span>{quiet}</div></nav>"
             f"<main><div id=job>{job_html() or done_html()}</div>{note}{body}</main>"
             f"<script>{JS}</script><script>showFlash();if(document.querySelector('#job .job'))watch();setInterval(peek,5000);addEventListener('visibilitychange',peek)</script></body></html>")
 
@@ -647,7 +649,7 @@ def missed_daily(con, now):
         due -= dt.timedelta(days=1)
     if (t - due).total_seconds() < 90 * 60:
         return ""
-    ran = con.execute("SELECT 1 FROM runs WHERE started >= ?", (due.timestamp() - 300,)).fetchone()
+    ran = con.execute("SELECT 1 FROM runs WHERE started >= ?", (due.timestamp() - 1800,)).fetchone()   # a search just before stops the daily one
     if ran:
         return ""
     where = profile.shielded()
@@ -1230,7 +1232,8 @@ def queue_view(con, rows):
     first = ready[0] if ready else max(rows, key=lambda r: r["rank"] or 0)   # no packet ready: the best fit
     label = ("Apply to the one that is ready" if len(ready) == 1 else f"Start with the {len(ready)} that are ready" if ready
              else "Start with the best one")
-    start = (f"<div class=acts style='margin:0 0 16px'>{btn(label, True, href=f'/rush?at={first["id"]}', attrs='data-start')}"
+    first_id = first["id"]                    # outside the f-string below: Python 3.11
+    start = (f"<div class=acts style='margin:0 0 16px'>{btn(label, True, href=f'/rush?at={first_id}', attrs='data-start')}"
              "<span class=m id=resume hidden></span></div>")
     return page("To apply", f"<div class=rush>{head}{start}<section class=card aria-labelledby=h-queue><h2 id=h-queue>Saved · "
                 f"<span class=n data-count=saved>{len(rows)}</span></h2><ol class=queue>{''.join(items)}</ol></section>{closed_part(con)}</div>", "/rush")
@@ -1640,7 +1643,8 @@ def workspace(con, j, order=None):
         i = ids.index(j["id"]) if j["id"] in ids else -1
         nxt = ("/rush?at=" + urllib.parse.quote(ids[i + 1]) if i + 1 < len(ids) else "/rush") if i >= 0 else ""
         primary = bool(p) and not stale
-        out.append(f"<div class=rush-bar{f' data-next=\"{e(nxt)}\"' if nxt else ''}>"
+        next_attr = f' data-next="{e(nxt)}"' if nxt else ""     # outside the f-string below: Python 3.11
+        out.append(f"<div class=rush-bar{next_attr}>"
                    + btn("I applied → next" if nxt.startswith("/rush?at=") else "I applied", primary, key="a", onclick=f"fb('{jid}','applied',this)",
                          attrs=f"data-primary={'1' if primary else '0'}")
                    + (btn("Skip", key="s", href=nxt, attrs=f"data-id='{jid}'") if nxt else "")

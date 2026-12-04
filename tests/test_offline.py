@@ -873,6 +873,27 @@ def test_write_profile():
         assert out["waiting_for_ok"] == 1 and fx["by_id"]["role-b"].get("hold") and "gone" not in fx["by_id"]
         assert "sources/linkedin.txt" in p.facts_path.read_text() and p.config()["lanes"][0]["weight"] >= 7    # lifted to the main search
         assert oct(p.env_path.stat().st_mode)[-3:] == "600" and not p.read_env()
+        assert "writing" not in p.config() or not p.config()["writing"].get("voice")
+        voiced = json.loads(json.dumps(data))
+        voiced["writing"] = {"voice": "- Short, warm sentences.\n- Says \"we\" for team work.", "letter_words": "160 to 220"}
+        onboard.write_profile("bea", voiced, log=lambda *_: None)
+        w = profile.Profile("bea").config()["writing"]
+        assert w["voice"].endswith("team work.") and w["letter_words"] == "160 to 220"
+        assert profile.Profile("bea").config()["server"]["port"] != p.config()["server"]["port"]   # each person their own page
+        bad_text = json.loads(json.dumps(data))
+        bad_text["draft"]["person"]["headline"] = "Designer \ud800"
+        try:
+            onboard.write_profile("dora", bad_text, log=lambda *_: None)
+            raise AssertionError("text that cannot be saved must be refused")
+        except SystemExit:
+            assert not profile.Profile("dora").root.exists()
+        for bad_w in ({"voice": "x", "tone": "y"}, {"letter_words": "long"}, {"letter_words": "300 to 200"},
+                      {"letter_words": "１８０ to ２６０"}, {"voice": "a\x1b[2Jb"}):
+            try:
+                onboard.write_profile("cara", dict(data, writing=bad_w), log=lambda *_: None)
+                raise AssertionError(f"should refuse writing {bad_w}")
+            except SystemExit:
+                assert not profile.Profile("cara").root.exists()                   # nothing written
         try:
             onboard.write_profile("ana", json.loads(json.dumps(data)), log=lambda *_: None)
             raise AssertionError("an existing profile must not be overwritten without --update")
@@ -1441,7 +1462,341 @@ def test_writing_voice():
     base = llm.packet_system({}, "[f] x")
     assert "180 to 260 words" in base and "own voice" not in base
     mine = llm.packet_system({"writing": {"voice": "- Short and direct.", "letter_words": "150 to 220"}}, "[f] x")
-    assert "150 to 220 words" in mine and "- Short and direct.\n\n<facts>" in mine
+    assert "150 to 220 words" in mine and "- Short and direct.\n\n<facts>" in mine and "thesis" not in mine
+    from radar import onboard
+    assert onboard._writing({"voice": "- a\r\n- b"}) == {"voice": "- a\n- b"}          # Windows line ends are fine
+
+
+REFERENCE = FIX / "search_reference.json"
+J0 = {"title": "", "company": "Acme", "location": "", "remote": False, "posted": None, "source": "treg:hirebase:x", "ext": {}}
+RULE_CASES = [   # (name, job): how the hard rules treat each kind of posting, for the tester profile
+    ("lane title, remote, no place", {"title": "Senior Product Designer", "remote": True}),
+    ("lane title, remote Europe", {"title": "Senior Product Designer", "location": "Remote - Europe", "remote": True}),
+    ("lane title, remote EMEA tagged US", {"title": "Product Designer", "location": "Remote - EMEA", "remote": True, "ext": {"countries": ["United States"]}}),
+    ("remote, US only (text)", {"title": "Product Designer", "location": "United States", "remote": True}),
+    ("remote, tagged US only", {"title": "Product Designer", "location": "Remote", "remote": True, "ext": {"countries": ["United States"]}}),
+    ("remote, US and Romania (text)", {"title": "Product Designer", "location": "United States; Romania", "remote": True}),
+    ("remote, must live in UK", {"title": "Product Designer", "location": "Remote", "remote": True, "ext": {"countries": ["United Kingdom"], "must_live_in": True}}),
+    ("remote, must live in Romania", {"title": "Product Designer", "location": "Remote", "remote": True, "ext": {"countries": ["Romania"], "must_live_in": True}}),
+    ("on-site Bucharest", {"title": "Product Designer", "location": "Bucharest, Romania"}),
+    ("on-site Copenhagen", {"title": "UX Designer", "location": "Copenhagen, Denmark"}),
+    ("on-site London", {"title": "Product Designer", "location": "London, UK"}),
+    ("on-site Seoul", {"title": "Product Designer", "location": "Seoul"}),
+    ("hybrid Bucharest", {"title": "Product Designer", "location": "Hybrid - Bucharest"}),
+    ("excluded word: intern", {"title": "Design Intern", "remote": True}),
+    ("excluded word: junior", {"title": "Junior Product Designer", "remote": True}),
+    ("excluded word: engineer", {"title": "Design Engineer", "remote": True}),
+    ("'intern' inside a word", {"title": "International Partnerships Manager", "remote": True}),
+    ("avoid-list company", {"title": "Product Designer", "remote": True, "company": "Avoided Co"}),
+    ("free board, title outside the filter", {"title": "Senior Accountant", "remote": True, "source": "himalayas"}),
+    ("free board, title in the filter", {"title": "UX Designer", "remote": True, "source": "himalayas"}),
+    ("free board, graphic designer (-graphic)", {"title": "Graphic Designer", "remote": True, "source": "himalayas"}),
+    ("remote, LATAM", {"title": "Product Designer", "location": "Remote - LATAM", "remote": True}),
+    ("remote, APAC", {"title": "Product Designer", "location": "APAC (Remote)", "remote": True}),
+    ("remote, tagged Romania", {"title": "Product Designer", "location": "Romania (Remote)", "remote": True, "ext": {"countries": ["Romania"]}}),
+    ("remote, tagged Germany", {"title": "Product Designer", "location": "Germany (Remote)", "remote": True, "ext": {"countries": ["Germany"]}}),
+    ("on-site Berlin", {"title": "Product Designer", "location": "Berlin, Germany"}),
+    ("on-site Lisbon", {"title": "Product Designer", "location": "Lisbon, Portugal"}),
+    ("on-site Cluj", {"title": "Product Designer", "location": "Cluj-Napoca, Romania"}),
+    ("junior researcher", {"title": "Junior UX Researcher", "remote": True}),
+    ("free board, posted 61 days ago", {"title": "Product Designer", "remote": True, "source": "himalayas", "posted": "2026-01-01T00:00:00+00:00"}),
+    ("free board, posted 2 days ago", {"title": "Product Designer", "remote": True, "source": "himalayas", "posted": "2026-03-01T00:00:00+00:00"}),
+    ("Treg, posted 61 days ago (listed means open)", {"title": "Product Designer", "remote": True, "posted": "2026-01-01T00:00:00+00:00"}),
+    ("company board, posted 61 days ago", {"title": "Product Designer", "remote": True, "source": "greenhouse:acme", "posted": "2026-01-01T00:00:00+00:00"}),
+]
+NOW = "2026-03-03T00:00:00+00:00"           # fixed, so "too old" does not depend on the day the tests run
+ANSWER_CASES = [   # (name, answers): the search settings a new profile gets from its setup answers
+    ("Bucharest, remote worldwide", {"based_in": "Bucharest, Romania", "remote": "worldwide", "relocate_to": "", "work_rights": "EU",
+                                     "languages": "Romanian (native), English (C1)", "seniority": "junior, mid, senior", "interests": "", "avoid": ""}),
+    ("Lisbon, remote Europe, moves to Copenhagen", {"based_in": "Lisbon, Portugal", "remote": "europe", "relocate_to": "Copenhagen, Denmark",
+                                                    "work_rights": "EU", "languages": "Portuguese (native)", "seniority": "mid, senior", "interests": "",
+                                                    "avoid": "Some Co"}),
+    ("Berlin, remote in my country", {"based_in": "Berlin, Germany", "remote": "my-country", "relocate_to": "", "work_rights": "EU",
+                                      "languages": "German (native)", "seniority": "senior, lead", "interests": "", "avoid": ""}),
+    ("Cluj, no remote", {"based_in": "Cluj-Napoca, Romania", "remote": "no", "relocate_to": "", "work_rights": "EU",
+                         "languages": "Romanian (native)", "seniority": "entry", "interests": "", "avoid": ""}),
+]
+
+
+def search_reference():
+    """How the search behaves today, as data: the hard rules on many kinds of posting, the queries sent to Treg and
+    the free boards, the settings a new profile gets, and the sample jobs end to end (offline, Claude stubbed)."""
+    import datetime as d
+    from radar import onboard
+    cfg = P.config()
+    cfg["rules"]["avoid_companies"] = ["Avoided Co"]
+    now = d.datetime.fromisoformat(NOW)
+    verdicts = lambda c: {name: pipeline.rule_check(c, {**J0, **job}, now=now) or "kept" for name, job in RULE_CASES}
+    rules = verdicts(cfg)
+    wanted = P.config()                 # a two-word phrase you asked for beats an excluded word; junior is fine for research
+    wanted["treg"]["title_filter"] = wanted["treg"]["title_filter"] + ["design engineer"]
+    wanted["rules"]["junior_ok_for"] = ["researcher"]
+    tcfg = P.config()
+    tcfg["treg"]["enabled"] = True
+    treg = [{"label": label, "tool": tool, "max_jobs": n, "body": body}
+            for label, tool, body, n in pipeline.treg_queries(tcfg, tcfg["lanes"], "SUMMARY", None)]
+    treg_later = [{"label": label, "body": body}            # every search after the first asks only for what is new
+                  for label, tool, body, n in pipeline.treg_queries(tcfg, tcfg["lanes"], "SUMMARY", "2026-03-01T08:00:00+00:00")]
+    with open(profile.DEFAULTS, "rb") as fh:
+        import tomllib
+        dcfg = tomllib.load(fh)
+    target = {"lanes": [{"id": "a", "name": "A", "description": "d", "phrases": ["x"], "weight": 6}],
+              "title_filter": ["designer"], "exclude_title_words": ["engineer"]}
+    setups = {name: onboard.config_from_answers(onboard.validate(ans)[0], json.loads(json.dumps(target)), 8787, dcfg)
+              for name, ans in ANSWER_CASES}
+    by_setup = {name: verdicts(profile.merge(dcfg, s)) for name, s in setups.items()}   # the same postings, for each kind of person
+    con = fresh_con()
+    pipeline.run(con, P.config(), fixture=sample_jobs(), log=lambda *_: None)
+    jobs = {r["title"]: {"status": r["status"], "reason": r["filter_reason"], "lane": r["lane"], "fit": r["fit"]}
+            for r in con.execute("SELECT title, status, filter_reason, lane, fit FROM jobs ORDER BY title")}
+    return {"rules": rules, "rules_wanted_phrase_and_junior_research": verdicts(wanted), "rules_by_new_profile": by_setup,
+            "treg_queries": treg, "treg_queries_later": treg_later, "board_queries": pipeline.board_queries(P.config()),
+            "new_profile_settings": setups, "sample_jobs": jobs, "defaults": dcfg}
+
+
+def _changes(old, new, path=""):
+    """The places two references differ, as readable lines."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        out = []
+        for k in sorted(set(old) | set(new), key=str):
+            out += _changes(old.get(k, "<missing>"), new.get(k, "<missing>"), f"{path}/{k}")
+        return out
+    return [] if old == new else [f"{path}: {json.dumps(old, ensure_ascii=False)} -> {json.dumps(new, ensure_ascii=False)}"]
+
+
+def test_search_reference():
+    """Any change in how the search behaves shows up here, line by line. When the change is intended, write the new
+    reference with RADAR_UPDATE_REFERENCE=1 and commit it with the change, so the pull request shows what changed."""
+    now = json.loads(json.dumps(search_reference(), sort_keys=True))
+    assert REFERENCE.exists() or os.environ.get("RADAR_UPDATE_REFERENCE") == "1", \
+        "tests/fixtures/search_reference.json is missing; restore it from git (or write it with RADAR_UPDATE_REFERENCE=1)."
+    if os.environ.get("RADAR_UPDATE_REFERENCE") == "1":
+        REFERENCE.write_text(json.dumps(now, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+        print(f"search reference written: {REFERENCE.name}")
+        return
+    old = json.loads(REFERENCE.read_text())
+    diff = _changes(old, now)
+    assert not diff, ("The search behaves differently from tests/fixtures/search_reference.json:\n  " + "\n  ".join(diff[:40])
+                      + "\nIf this change is intended, run: RADAR_UPDATE_REFERENCE=1 .venv/bin/python -m pytest tests "
+                        "and commit the updated file with your change.")
+
+
+SCREENS = ["Radar", "Radar · Not interested", "Radar · Dropped", "To apply", "Applied", "Report", "Profile", "Search",
+           "Settings", "Job page"]
+TAB_NAMES = ["Radar", "To apply", "Applied", "Profile", "Search"]
+
+
+def _script_errors(pages):
+    """Every <script> on the given pages, checked for JavaScript syntax with node (a syntax error stops every button)."""
+    import subprocess as sp
+    node = shutil.which("node")
+    if not node:
+        assert not os.environ.get("CI"), "node is needed on CI to check the pages' scripts"
+        return []
+    errs, tmp = [], Path(tempfile.mkdtemp())
+    for name, html in pages:
+        for k, js in enumerate(re.findall(r"(?is)<script[^>]*>(.*?)</script>", html)):
+            f = tmp / f"s{k}.js"
+            f.write_text(js)
+            r = sp.run([node, "--check", str(f)], capture_output=True, text=True)
+            if r.returncode:
+                errs.append(f"{name}, script {k + 1}: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+    return errs
+
+
+def test_ui_rules():
+    """Every screen renders, passes the UI and UX rules (radar/uicheck.py) without a browser, and its scripts parse;
+    the tabs keep their names. Checked empty (a new person) and full (the sample jobs and a packet)."""
+    from radar import uicheck
+    assert [name for _, name in app.TABS] == TAB_NAMES, [name for _, name in app.TABS]
+    con = fresh_con()
+    empty = [(n, h) for n, h in uicheck.screens(con) if n == "Radar"]
+    assert empty and not uicheck.static_check(empty[0][1]), uicheck.static_check(empty[0][1]) if empty else "no empty Radar"
+    pipeline.run(con, P.config(), fixture=sample_jobs(), log=lambda *_: None)
+    j = con.execute("SELECT id FROM jobs WHERE status='scored' LIMIT 1").fetchone()
+    packet.build(con, P.config(), j["id"], log=lambda *_: None)
+    pages = uicheck.screens(db.reader())
+    assert [n for n, _ in pages] == SCREENS, [n for n, _ in pages]
+    broken = [n for n, h in pages if "not rendered" in h]
+    assert not broken, f"these screens failed to render: {broken}"
+    found = uicheck.run(db.reader(), browser=False, log=lambda *_: None)
+    problems = {k: v for k, v in found.items() if v}
+    assert not problems, "UI rules broken (see radar/uicheck.py RULES):\n" + "\n".join(
+        f"  {screen}: {rule} {detail}" for screen, items in problems.items() for rule, detail in items[:5])
+    errs = _script_errors(pages + empty)
+    assert not errs, "JavaScript that does not parse:\n  " + "\n  ".join(errs)
+
+
+
+def test_privacy_guard():
+    """git refuses commits and pushes that carry anything from a profile (radar/guard.py through .githooks/)."""
+    import subprocess as sp
+    root = HERE.parent
+    work = Path(tempfile.mkdtemp())
+    bare, repo = work / "origin.git", work / "repo"
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t.t", "HOME": str(work)}
+    env.pop("RADAR_HOME", None)
+    git = lambda *a, ok=True: sp.run(["git", *a], cwd=repo, env=env, capture_output=True, text=True, check=ok)
+    sp.run(["git", "init", "-q", "--bare", str(bare)], check=True, env=env)
+    sp.run(["git", "init", "-q", "-b", "main", str(repo)], check=True, env=env)
+    (repo / "radar").mkdir()
+    shutil.copy(root / "radar" / "guard.py", repo / "radar" / "guard.py")
+    shutil.copytree(root / ".githooks", repo / ".githooks")
+    shutil.copy(root / ".gitignore", repo / ".gitignore")
+    (repo / "README.md").write_text("Job Radar\n")
+    git("add", ".")
+    git("commit", "-qm", "start")
+    git("remote", "add", "origin", str(bare))
+    git("push", "-q", "origin", "main")
+    git("config", "core.hooksPath", ".githooks")
+    zed = repo / "profiles" / "zed"
+    zed.mkdir(parents=True)
+    (zed / "facts.toml").write_text('[person]\nname = "Zed Quill"\nemail = "zed.quill@example.org"\nphone = "+40 711 222 333"\n'
+                                    'links = ["https://www.linkedin.com/in/zed-quill-123"]\n\n[[fact]]\nid = "x"\n')
+    (zed / ".env").write_text("ANTHROPIC_API_KEY=fake-key-for-tests-0123456789\n")
+
+    def tried(*setup):
+        for f, text in setup:
+            (repo / f).parent.mkdir(parents=True, exist_ok=True)
+            (repo / f).write_bytes(text if isinstance(text, bytes) else text.encode())
+            git("add", "-f", f)
+        r = git("commit", "-qm", "try", ok=False)
+        return r
+    def refused(*setup):
+        r = tried(*setup)
+        git("reset", "-q", "--hard", "HEAD" if r.returncode else "HEAD~1")
+        return r.returncode != 0 and "privacy guard" in r.stderr
+    def allowed(*setup):
+        r = tried(*setup)
+        git("reset", "-q", "--hard", "HEAD" if r.returncode else "HEAD~1")
+        return r.returncode == 0
+    name = "Zed Quill and friends\n"
+    assert refused(("profiles/zed/notes.txt", "x")), "a real profile's file"
+    assert refused(("README.md", "Contact: Zed.Quill@example.org\n")), "a profile's email"
+    assert refused(("notes.md", "call 0711 222 333\n")), "a profile's phone, written another way"
+    assert refused(("docs/about.md", "see linkedin.com/in/zed-quill-123\n")), "a profile's link"
+    assert refused(("config.example", "key = fake-key-for-tests-0123456789\n")), "a profile's key"
+    assert refused(("tips.md", "key: sk-ant-" + "a1" * 15 + "\n")), "anything shaped like an Anthropic key"
+    assert refused(("cv_zed.pdf", "%PDF")), "a document"
+    assert refused(("mine/facts.toml", "x")), "a fact file outside the example"
+    # ways the content check could be switched off
+    assert refused(("Căutare.md", name)), "a file name git would quote"
+    assert refused(("a\tb.md", name)), "a tab in the file name"
+    assert refused(("plus.md", "++ looks like a header\n" + name)), "a line that looks like a diff header"
+    for setting in ("diff.noprefix", "diff.mnemonicPrefix"):
+        git("config", setting, "true")
+        assert refused(("README.md", name)), setting
+        git("config", "--unset", setting)
+    # files that are private whatever their folder or name
+    for f in ("tests/fixtures/real_cv.pdf", "profiles/example/.env", "profiles/example/data/radar.db", "backup.zip",
+              "me.jpg", "radar.db-shm", "my-resume.html"):
+        assert refused((f, "x")), f
+    assert refused(("blob.bin", b"\x00\x01\x02 binary")), "a binary file"
+    assert refused(("letter.txt", "Dear team".encode("utf-16"))), "a text file git reads as binary"
+    # and what must not be refused, so nobody is pushed to --no-verify
+    assert allowed((".env.example", "ANTHROPIC_API_KEY=\n")), "a key template"
+    assert allowed(("docs/data/sizes.md", "x\n")), "docs/data/"
+    assert allowed(("LICENSE", "Copyright (c) 2026 Zed Quill\n")), "the maintainer's own name in the licence"
+    assert allowed(("profiles/example/facts.toml", "x\n"), ("tests/fixtures/answers.json", "{}\n"),
+                   ("tests/fixtures/resume_expected.html", "<p>Ann Example</p>\n")), "made-up data"
+    assert allowed(("docs/images/radar.png", b"\x89PNG\x00\x01")), "a screenshot of the example profile"
+    assert refused(("Profiles/zed/x.txt", "x")), "a profile folder spelled with another case"
+    (repo / "README.md").write_text("Job Radar, now with a guard\n")
+    git("add", "README.md")
+    assert git("commit", "-qm", "fine", ok=False).returncode == 0, "a clean change goes through"
+    # a linked worktree has no profiles/ of its own: the guard looks beside the main checkout
+    wt = work / "wt"
+    git("worktree", "add", "-q", "-b", "side", str(wt))
+    (wt / "leak.md").write_text(name)
+    sp.run(["git", "add", "leak.md"], cwd=wt, env=env, check=True)
+    r = sp.run(["git", "commit", "-qm", "leak"], cwd=wt, env=env, capture_output=True, text=True)
+    assert r.returncode != 0 and "privacy guard" in r.stderr, "a commit in a worktree"
+    sp.run(["git", "commit", "-qm", "leak", "--no-verify"], cwd=wt, env=env, check=True)
+    r = git("merge", "-q", "--no-ff", "-m", "merge", "side", ok=False)
+    assert r.returncode != 0 and "privacy guard" in r.stderr, "a merge that brings it in"
+    git("merge", "--abort", ok=False)
+    git("reset", "-q", "--hard", "HEAD")
+    git("worktree", "remove", "--force", str(wt))
+    git("branch", "-q", "-D", "side")
+    # a merge commit that adds a profile's file itself, made with --no-verify
+    git("checkout", "-q", "-b", "clean")
+    (repo / "more.md").write_text("more\n")
+    git("add", "more.md")
+    git("commit", "-qm", "more")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-commit", "clean")
+    (repo / "profiles/zed/notes.txt").write_text("x")
+    git("add", "-f", "profiles/zed/notes.txt")
+    git("commit", "-qm", "merge", "--no-verify")
+    r = git("push", "-q", "origin", "main", ok=False)
+    assert r.returncode != 0 and "privacy guard" in r.stderr, "a merge commit that adds a profile's file"
+    git("reset", "-q", "--hard", "HEAD~1")
+    git("branch", "-q", "-D", "clean")
+    (repo / "leak.md").write_text("Zed Quill wrote this\n")
+    git("add", "leak.md")
+    git("commit", "-qm", "sneaked past the commit hook", "--no-verify")
+    r = git("push", "-q", "origin", "main", ok=False)
+    assert r.returncode != 0 and "privacy guard" in r.stderr, "the push hook stops what --no-verify let through"
+    git("reset", "-q", "--hard", "HEAD~1")
+    assert git("push", "-q", "origin", "main", ok=False).returncode == 0
+    # a second clone on the same computer knows the profiles of the install that setup recorded
+    sp.run(["git", "config", "--global", "--add", "jobradar.profiles", str(repo / "profiles")], env=env, check=True)
+    fork = work / "fork"
+    sp.run(["git", "clone", "-q", "-b", "main", str(bare), str(fork)], env=env, check=True)
+    sp.run(["git", "config", "core.hooksPath", ".githooks"], cwd=fork, env=env, check=True)
+    (fork / "leak.md").write_text(name)
+    sp.run(["git", "add", "leak.md"], cwd=fork, env=env, check=True)
+    r = sp.run(["git", "commit", "-qm", "leak"], cwd=fork, env=env, capture_output=True, text=True)
+    assert r.returncode != 0 and "privacy guard" in r.stderr, "a commit in another clone"
+    # a force push over a commit this copy has never seen: still checked, with the guard's message, not a crash
+    other = work / "other"
+    sp.run(["git", "clone", "-q", "-b", "main", str(bare), str(other)], env=env, check=True)
+    (other / "x.md").write_text("x\n")
+    sp.run(["git", "add", "x.md"], cwd=other, env=env, check=True)
+    sp.run(["git", "commit", "-qm", "x", "--no-verify"], cwd=other, env=env, check=True)
+    sp.run(["git", "push", "-q", "--no-verify", "origin", "main"], cwd=other, env=env, check=True)
+    (repo / "leak.md").write_text(name)
+    git("add", "leak.md")
+    git("commit", "-qm", "leak", "--no-verify")
+    r = git("push", "-q", "-f", "origin", "main", ok=False)
+    assert r.returncode != 0 and "privacy guard" in r.stderr and "Traceback" not in r.stderr, r.stderr
+    git("reset", "-q", "--hard", "HEAD~1")
+    assert git("push", "-q", "-f", "origin", "main", ok=False).returncode == 0
+    for f in ("profiles/zed/facts.toml", "profiles/zed/.env", "profiles/zed/sources/cv.pdf", "profiles/zed/data/radar.db"):
+        assert git("check-ignore", "-q", f, ok=False).returncode == 0, f"git must ignore {f}"
+    assert git("check-ignore", "-q", "profiles/example/facts.toml", ok=False).returncode != 0
+
+
+def test_one_search_at_a_time():
+    import time
+    from radar.__main__ import main
+    con = fresh_con()
+    con.execute("INSERT INTO runs(started) VALUES(?)", (time.time() - 60,))       # a search still running elsewhere
+    con.commit()
+    try:
+        assert main(["--profile", "tester", "run"]) == 3                           # refused: nothing fetched, nothing paid
+        assert main(["--profile", "tester", "status"]) == 3
+        assert con.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 1
+        con.execute("UPDATE runs SET finished=started + 60")
+        con.commit()
+        assert main(["--profile", "tester", "status"]) == 0
+    finally:
+        profile.activate(P)
+
+
+def test_choose_profile():
+    from radar.__main__ import choose_profile
+    said = iter(["", "7", "2"])
+    assert choose_profile(["ana", "bea"], ask=lambda _: next(said)) == "bea"
+    assert choose_profile(["ana", "bea"], ask=lambda _: "Ana") == "ana"
+    def closed(_):
+        raise EOFError
+    try:
+        choose_profile(["ana", "bea"], ask=closed)
+        assert False, "a closed window must not open someone's radar"
+    except SystemExit:
+        pass
 
 
 if __name__ == "__main__":          # without pytest: every check, in file order
