@@ -22,6 +22,21 @@ time. Commands run from the Job Radar folder (the one with `radar/` and `pyproje
 - Anything that costs money (a search with Treg, scoring, packets) runs only when they ask; say roughly what it
   costs first, from the README's "What it costs" table.
 
+## 0. Where you run: their Mac, not the cloud
+
+Before anything else, `uname -s` must say `Darwin`. If it does not (a cloud session: Claude Code on the web, a
+cloud environment in the Code tab, a container, paths such as `/home/user` or `/workspace`), Job Radar cannot
+serve them from here: the page would answer only inside this machine, so their browser cannot open it; `service`
+and the daily search need macOS; and a cloud session is erased with everything in it. Then:
+
+- tell them so in plain words, and that they should start a new session in the Claude desktop app's Code tab on
+  their Mac, in the job-radar folder (README, "Your Mac, not the cloud");
+- do not put a real profile (theirs or anyone's: a zip, a CV, facts) on this machine, and do not start its page here;
+- if they insist on trying it here anyway, say once more that it is erased and cannot be opened from their browser;
+  run the page only with `serve` in the background, never `service` or `schedule`, and never ask for keys.
+
+A contributor working on the code (CONTRIBUTING.md) can work anywhere: this is only about running it for a person.
+
 ## 1. Install or repair (first time, after a move, or when a command fails to start)
 
 1. The folder must not be inside Documents, Desktop, Downloads or iCloud Drive (`pwd`): macOS keeps background jobs
@@ -70,6 +85,7 @@ time. Commands run from the Job Radar folder (the one with `radar/` and `pyproje
 | what happened in the last search | On the page: Search → Search history (the last 14 searches, whoever started them). `profiles/<name>/data/run.log` has only the daily ones and those you started from here. |
 | stop the page | `.venv/bin/radar --profile <name> service off` |
 | update their facts (new CV, LinkedIn) | the job-radar-profile skill, update mode |
+| add a profile from a zip, or move to another Mac | section 6 |
 
 ## 4. Update Job Radar to the latest release
 
@@ -126,3 +142,28 @@ that tag. Their data stays as it is; an older release reads a newer database (CO
 (places, kinds of work, search), `.env` (their keys, readable only by them), `sources/` (their documents),
 `data/` (saved roles, packets, PDFs, the run log). To start over or delete everything: the page, Settings → This
 computer → Delete my profile.
+
+## 6. Bring in a profile from a zip (another Mac, or built for them)
+
+Only their own profile, or someone else's with that person's agreement (the rules at the top). Section 0 first:
+never on a cloud machine. Install first (section 1, without step 7).
+
+1. List the zip without extracting it: `python3 -I -c 'import zipfile, sys; [print(oct(i.external_attr >> 16), i.file_size, i.filename) for i in zipfile.ZipFile(sys.argv[1]).infolist()]' "$ZIP"`.
+   Go on only if every entry is a plain file or folder (mode `0o10…`, `0o4…` or `0o0` when none was recorded; no
+   links `0o12…`) under one top folder `<name>/`, with no `..` and no path starting with `/`, and the folder holds
+   `facts.toml` and `config.toml` (it may also hold `.env`, `sources/`, `data/`, `photo.jpg`). Finder's Compress
+   adds a `__MACOSX/` folder and `.DS_Store` files: ignore them, and do not move them into `profiles/`. Anything else (code, an app, other
+   folders): stop and show them what it holds. Do not open the files inside to check them; the profile's own
+   commands do that.
+2. `profiles/<name>` must not exist yet. If it does, ask them: keep the one here, or replace it (the old folder is
+   moved aside as `profiles/<name>.old-<date>`, never deleted without their word).
+3. Extract into a new empty folder outside `profiles/` (for example `mktemp -d`), with
+   `python3 -I -c 'import zipfile, sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$ZIP" "$TMP"`,
+   then `mv "$TMP/<name>" profiles/<name>` and `chmod -R go-rwx profiles/<name>` (only they can read it; `check`
+   warns when it is not so).
+4. `.venv/bin/radar profiles` lists it; `.venv/bin/radar --profile <name> check` says what is missing. If its
+   `[server] port` is the port of another profile here, set it to the next free one in its `config.toml`.
+5. Section 2: start the page and open it. Keys missing: they add them on the page (Settings → Keys). The daily
+   search belongs to each Mac: they set its time again on the Search tab.
+6. Tell them to delete the zip when it works (it holds their CV and facts, and maybe their keys), and, if the
+   profile came from another Mac, to untick the daily search there and stop its page, so no search is paid twice.
