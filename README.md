@@ -23,7 +23,8 @@ You need about 30 minutes, and:
 
 1. **A Mac.**
 2. **The Claude desktop app**, with a paid Claude plan (Pro or higher), from [claude.ai/download](https://claude.ai/download).
-   You will use its **Code** tab, where Claude can work on your computer.
+   You will use its **Code** tab, where Claude can work on your computer. It must be a session **on your Mac**,
+   not in the cloud: see [Your Mac, not the cloud](#your-mac-not-the-cloud).
 3. **An Anthropic account with credit**, so Job Radar can use Claude every day (a few cents a day, paid by you to
    Anthropic). Go to [console.anthropic.com](https://console.anthropic.com), create an account (it is separate
    from your Claude plan) and, in **Billing**, add credit: $5 lasts weeks. You make the key itself in setup step 5.
@@ -54,6 +55,21 @@ Do not use Documents, Desktop, Downloads or iCloud Drive: macOS does not let the
 3. Write to Claude: *clone https://github.com/gorgmihai92/job-radar here*
 
 Claude asks your permission before it runs a command: read what it says and allow it.
+
+#### Your Mac, not the cloud
+
+The Code tab can also run Claude in the cloud (a computer of Anthropic's, which you also reach from
+claude.ai/code in a browser or from the Claude app on a phone). **Job Radar does not work there**, so when you start
+a session, choose a folder on your Mac and do not choose a cloud environment:
+
+- its page runs on the computer where Claude works, and only that computer can open it: a page started in the
+  cloud cannot be opened in your browser;
+- a cloud session is erased after a while, together with everything in it, your profile included;
+- the daily search and the background page need macOS, so they cannot start there.
+
+You can tell you are in the cloud when Claude mentions a container, folders that start with `/home/user` or
+`/workspace`, or Linux. Then stop, close that session, and start a new one on your Mac. Claude's Job Radar
+instructions also check this and tell you.
 
 If macOS asks to install the **command line developer tools**, press **Install**, wait until it finishes (a few
 minutes), then ask Claude again. Job Radar needs them to download and update itself.
@@ -144,6 +160,7 @@ Open the Claude app, Code tab, in the **job-radar** folder, and ask in your own 
 | *go back to the previous version* | if something new does not work for you |
 | *stop Job Radar* | stops the page and its login item (untick the daily search first if you want it stopped too) |
 | *why did the search not run?* | looks at what happened and tells you |
+| *add my profile from this zip*, and the zip | brings in a profile from another Mac (see [Moving to another Mac](#moving-to-another-mac)) |
 
 Claude runs a step that costs money only when you ask, and says roughly what it costs first.
 
@@ -157,6 +174,10 @@ Claude runs a step that costs money only when you ask, and says roughly what it 
 - **Claude says Python is missing:** install Python from [python.org](https://www.python.org/downloads/), then tell
   Claude.
 - **No PDFs, only pages to print:** install Google Chrome.
+- **Claude talks about a container, Linux or `/home/user`, or the link to your page does not open:** that session
+  runs in the cloud, not on your Mac. Start a new session in the Code tab on your Mac (see
+  [Your Mac, not the cloud](#your-mac-not-the-cloud)). Whatever you set up in the cloud stays there; your zip or
+  documents are still on your Mac.
 - **Anything else:** tell Claude what you see, in your own words.
 
 ## What it costs
@@ -199,6 +220,23 @@ The full list is in [Privacy, in detail](#privacy-in-detail).
   ask *stop Job Radar* to stop the page.
 - **Remove everything:** on the page, **Settings → This computer → Delete my profile** (your facts, documents,
   keys, saved roles and the background jobs), then move the **job-radar** folder to the Trash.
+
+## Moving to another Mac
+
+Your whole profile is one folder: `job-radar/profiles/<your name>/`. To take it to another Mac, or to bring in a
+profile that was built for you:
+
+1. **On the old Mac**, untick the daily search (Search tab), ask Claude *stop Job Radar*, then in Finder
+   right-click your folder in `job-radar/profiles/` and choose **Compress**. Move the zip only through something
+   that stays yours (AirDrop, a USB stick): it holds your CV, facts, saved roles and, if you added them, your keys.
+   Never email it or put it on a shared drive.
+2. **On the new Mac**, set up Job Radar with steps 1 and 2, then start a Code session in the job-radar folder.
+3. Write *install Job Radar and add my profile from this zip*, and give Claude the zip. Claude installs Job Radar,
+   checks the zip (only profile files, nothing else), puts it in `profiles/`, makes it readable only by you,
+   checks it, and opens your page. You do not have to run any commands yourself.
+4. If the page says a key is missing, add it again in **Settings → Keys**, and choose the time of the daily search
+   again on the Search tab: it belongs to each Mac.
+5. When everything works, delete the zip (and empty the Trash).
 
 ## Several people on one Mac
 
@@ -368,6 +406,8 @@ In `profiles/<name>/config.toml` (most are on the Search and Settings tabs too):
 - The daily search runs only while your Mac is on and awake at that time; otherwise the page says so.
 - Made for macOS. On Linux, `radar schedule` prints the cron line to add and the rest runs from the terminal.
   Windows is not supported.
+- Not for cloud sessions (Claude Code on the web, or a cloud environment in the Code tab): their page cannot be
+  opened from your browser and they are erased after a while. Install it on your own Mac.
 - PDFs are made with Google Chrome (headless); without it you get HTML files to print yourself.
 
 ## Contributing
