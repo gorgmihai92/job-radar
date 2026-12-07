@@ -1804,3 +1804,80 @@ if __name__ == "__main__":          # without pytest: every check, in file order
     for n in names:
         globals()[n]()
     print(f"all {len(names)} offline checks passed")
+
+
+def test_auto_update():
+    """Automatic updates move a git copy forward to the newest release tag, roll back when the new code does not start,
+    and leave alone a zip copy, a contributor's branch, a folder where a search runs, and a folder that turned it off."""
+    import subprocess as sp
+    from radar import settings, update
+    assert update.newer("v0.4.0", "0.3.2") and update.newer("v1.0.0", "0.9.9") and not update.newer("v0.3.2", "0.3.2")
+    assert not update.newer("v0.3.1", "0.3.2") and not update.newer("latest", "0.3.2") and not update.newer("", "0.3.2")
+    assert update.maybe(force=True) == "off"                       # tests and previews never update anything
+    work = Path(tempfile.mkdtemp())
+    env = os.environ | {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
+                        "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": str(work / "gitconfig")}
+    src, bare, copy = work / "src", work / "remote.git", work / "copy"
+    (src / "radar").mkdir(parents=True)
+
+    def g(*a, cwd=src):
+        return sp.run(["git", *a], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    g("init", "-q", "-b", "main")
+    for v in ("0.3.2", "0.4.0", "0.5.0"):
+        (src / "radar" / "__init__.py").write_text(f'"""x"""\n__version__ = "{v}"\n')
+        g("add", "-A"), g("commit", "-qm", v), g("tag", "-a", f"v{v}", "-m", v)
+    g("clone", "-q", "--bare", str(src), str(bare), cwd=work)
+    g("clone", "-q", str(bare), str(copy), cwd=work)
+    g("checkout", "-q", "--detach", "v0.3.2", cwd=copy)
+    saved = (profile.REPO, update.REMOTES, update.latest_release, update._pip_install, update._starts)
+    old_env = dict(os.environ)
+    os.environ.update(env)
+    try:
+        profile.REPO, update.REMOTES = copy, {str(bare)}
+        update._pip_install, update._starts = (lambda: (True, "")), (lambda: True)
+        update.state_path().unlink(missing_ok=True)
+        update.latest_release = lambda: "v0.4.0"
+        assert update.version_on_disk() == "0.3.2"
+        assert update._maybe({}, True, print) == "later" and update.version_on_disk() == "0.3.2"   # --check moves nothing
+        con = fresh_con()                                                       # a search runs: it waits
+        con.execute("INSERT INTO runs (started) VALUES (?)", (__import__("time").time(),))
+        con.commit()
+        assert update._maybe({}, False, print) == "later" and update.version_on_disk() == "0.3.2"
+        con.execute("UPDATE runs SET finished = started")
+        con.commit()
+        con.close()
+        assert update._maybe({}, False, print) == "updated" and update.version_on_disk() == "0.4.0"
+        assert g("config", "core.hooksPath", cwd=copy) == ".githooks"           # the privacy guard is on after an update
+        assert "updated itself to version 0.4.0" in update.notice()
+        assert update._maybe(update.read_state(), False, print) == "latest"
+        update.latest_release, update._starts = (lambda: "v0.5.0"), (lambda: False)   # the new code does not start: back
+        assert update._maybe({}, False, print) == "failed" and update.version_on_disk() == "0.4.0"
+        assert "did not work" in update.notice() and g("describe", "--tags", "--exact-match", cwd=copy) == "v0.4.0"
+        update._starts = lambda: True
+        (copy / "radar" / "__init__.py").write_text('__version__ = "0.4.0"  # edited\n')          # changed by hand
+        assert update._maybe({}, False, print) == "blocked" and update.version_on_disk() == "0.4.0"
+        g("checkout", "-q", "--", ".", cwd=copy)
+        g("checkout", "-q", "-b", "my-change", cwd=copy)                                 # a contributor's branch
+        assert update._maybe({}, False, print) == "blocked" and "branch" in update.read_state()["blocked"]
+        assert update.notice() == "" or "did not work" not in update.notice()           # no "ask Claude" for a contributor
+        g("checkout", "-q", "--detach", "v0.4.0", cwd=copy)
+        shutil.rmtree(copy / ".git")                                                    # a zip copy: it only tells
+        assert update._maybe({}, False, print) == "blocked" and update.version_on_disk() == "0.4.0"
+        assert "v0.5.0" in update.notice() and "update Job Radar" in update.notice()
+        settings.save_updates(P, False)                                                 # turned off in Settings
+        assert P.config()["update"]["auto"] is False and not update.allowed()
+        assert "id=u_auto" in settings.updates_section(P, P.config()) and "checked" not in settings.updates_section(P, P.config()).split("id=u_auto")[1][:3]
+        settings.save_updates(P, True)
+        assert update.allowed()
+        os.environ.pop("RADAR_LAUNCHD", None)
+        os.environ["XPC_SERVICE_NAME"] = "local.job-radar.tester.abc123.serve"
+        assert update.launched_by("serve") and not update.launched_by("daily")
+        os.environ["RADAR_LAUNCHD"] = "daily"
+        assert update.launched_by("daily") and not update.launched_by("serve")
+    finally:
+        os.environ.clear()
+        os.environ.update(old_env)
+        profile.REPO, update.REMOTES, update.latest_release, update._pip_install, update._starts = saved
+        update.state_path().unlink(missing_ok=True)
+        shutil.rmtree(work, ignore_errors=True)

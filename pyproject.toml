@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "job-radar"
-version = "0.3.2"
+version = "0.4.0"
 description = "A personal job radar: daily search, hard rules in code, Claude fit scoring, sourced résumés and cover letters."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -17,7 +17,8 @@ rules, skills, documentation), works like this:
 4. The maintainer reviews it. Nothing is merged without the maintainer's approval (`.github/CODEOWNERS`); a new
    push after the approval needs a new approval.
 5. People get the change only when the maintainer makes a **release** (a tag such as `v0.3.0`; only the maintainer
-   can create one). Merging to `main` alone reaches nobody, and anyone can go back to the previous release.
+   can create one). Merging to `main` alone reaches nobody. A published release reaches everyone's Mac **by itself
+   within about a day** (automatic updates, `radar/update.py`), and anyone can go back to the previous release.
 
 ## Privacy first: nothing from anyone's profile goes into git
 
@@ -51,8 +52,8 @@ discussion first (open an issue), not a code change.
   with a source. Nothing is invented; a line on hold (`hold = true`) stays out until the person confirms it.
 - **Their data stays with them.** Profiles (`profiles/<name>/`) are never committed, uploaded or logged. Keys live
   only in the profile's `.env` and go only to their own service. What each step sends where is listed in the
-  README's Privacy section; a change that sends anything new, or to anyone new, updates that section in the same
-  pull request.
+  "Privacy, in detail" section of docs/DETAILS.md (and, in short, the README's privacy section); a change that sends
+  anything new, or to anyone new, updates them in the same pull request.
 - **It never acts for them.** No applying, sending messages, creating accounts or submitting forms.
 - **No surprise costs.** No new paid call (Claude, Treg) without saying what it costs in the README's Costs table.
   One paid search at a time.
@@ -109,12 +110,15 @@ product (people's Claude follows them); change them with the same care as code.
 
 1. Set the new version in `pyproject.toml` and `radar/__init__.py` (`0.4.0`), and merge it.
 2. `git tag -a v0.4.0 -m "v0.4.0" && git push origin v0.4.0`. The checks confirm the tag matches `pyproject.toml`.
-3. `gh release create v0.4.0 --generate-notes`, and write in plain words what changes for people. Only a
-   published release reaches people (their Claude asks GitHub for the latest release); a tag alone, a draft or a
-   pre-release does not.
+3. `gh release create v0.4.0 --generate-notes`, and write in plain words what changes for people: the page links to
+   these notes after it updates. Only a published release reaches people; a tag alone, a draft or a pre-release
+   does not.
 
-People's Claude moves them to the newest release when they ask to update (the `job-radar` skill), and can move them
-back to the one before.
+Once published, a release installs itself on every Mac that runs Job Radar (v0.4.0 or later) within about a day:
+the background page checks GitHub, waits for running searches, installs the release, checks that it starts, rolls
+back if not, and restarts. So **publish only what you would install on everyone's computer today**. If a release
+turns out bad, publish a fixed one with a higher number (updates never go back by themselves); people can also ask
+their Claude to go back to the release before.
 
 **Protect `main` and the tags** (once, after the repository is public): `.github/rulesets/apply.sh`. It
 sets two GitHub rulesets and turns on secret scanning with push protection:
