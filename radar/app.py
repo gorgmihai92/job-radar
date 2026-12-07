@@ -1169,7 +1169,16 @@ def variant_words(fx, v):
 
 
 RESULT = re.compile(r"\d|%|[$€£]|\b(grew|grow|cut|raised|reduc|increas|decreas|doubl|halv|improv|lower|boost|saved|won|led to|result|"
-                    r"less|fewer|faster|so that|which (let|made|meant|gave|helped))", re.I)
+                    r"less|fewer|faster|so that|which (let|made|meant|gave|helped)|confirm|showed|went live|launched|shipped|adopted|opened)", re.I)
+
+
+def what_note(line, fact):
+    """Why a line is marked, and what to do: the result was in your fact but left out, or your fact gives none."""
+    if not says_what(line):
+        return ""
+    if fact and not says_what(fact):
+        return "your fact has a result this line left out: rebuild, or add it when you edit"
+    return "no result: your fact says what you did, not what changed. If there was a result, add it to the fact on Profile"
 
 
 def says_what(text):
@@ -1484,7 +1493,8 @@ def packet_view(j, p, usable, texts, fx, sent=False):
     if lines:
         out.append("<h3>Lines written for this role</h3><p class=m>Each says only what its fact says, in this posting's words; the other lines "
                    "are your facts word for word.</p><ul class=rewrites>" + "".join(
-                       f"<li{' class=gap' if mark(t) else ''}>{e(t)}" + (" <span class=m>· says what you did, not what changed</span>" if mark(t) else "")
+                       f"<li{' class=gap' if what_note(t, texts.get(i)) else ''}>{e(t)}"
+                       + (f" <span class=m>· {e(what_note(t, texts.get(i)))}</span>" if what_note(t, texts.get(i)) else "")
                        + f"<br><span class=m>Your fact: {e(texts.get(i) or 'a fact you have since removed or put on hold')}</span></li>" for i, t in lines) + "</ul>")
     paras, srcs = [], []
     for k, c in enumerate(inpdf):
