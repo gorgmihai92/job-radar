@@ -681,6 +681,9 @@ def _banner(con, on=""):
                           "AND COALESCE(stage,'applied') NOT IN ('offer','rejected','no reply','withdrew')", (now,)).fetchone()[0]
         if due and on != "/applied":       # Applied lists them itself
             items.append(f"<a href='/applied'>{due} follow-up{'s' if due != 1 else ''} due</a>")
+        from . import update
+        if update.notice():
+            items.append(update.notice())
         held = sum(1 for _, why in facts.gated(facts.load())["held"] if why == "marked to confirm")
         if held and on != "/profile":          # Profile shows them itself
             items.append(f"<a href='/profile#held'>{held} fact{'s' if held != 1 else ''} wait{'' if held != 1 else 's'} for your OK</a> "
@@ -2474,6 +2477,9 @@ def _settings_action(ctx, p, what, b):
         ctx["cfg"] = p.config()
         ctx["token"] = _token(p, ctx["cfg"])
         out["url"] = f"/settings?t={ctx['token']}" if ctx["token"] else "/settings"
+    elif what == "updates":
+        code, out = settings.save_updates(p, b.get("auto"))
+        ctx["cfg"] = p.config()
     elif what == "search":
         code, out = settings.save_search(p, b)
         ctx["cfg"] = p.config()
@@ -2579,6 +2585,25 @@ def confirm_setup(ctx, b):
     return 200, {"ok": True, "removed": removed, "url": "/", "warnings": warnings}
 
 
+def keep_updated(ctx, every=1800):
+    """The background page: about once a day, move the folder to a newer release (radar/update.py); and when the code
+    on disk is newer than the code this page runs (its own update, or another profile's page did it), restart on it:
+    the page stops when nothing runs in it, and macOS starts it again at once."""
+    from . import __version__, update
+    time.sleep(120)                                        # let the page settle after login
+    while True:
+        try:
+            update.maybe(log=lambda m: print("update:", m, flush=True))
+            if update.version_on_disk() != __version__ and not jobs_running() and not STATE["running"] \
+                    and not setup.JOB["running"]:
+                print(f"update: restarting on version {update.version_on_disk()}", flush=True)
+                ctx["srv"].shutdown()
+                return
+        except Exception as ex:                            # an update problem never stops the page
+            print("update:", ex, flush=True)
+        time.sleep(every)
+
+
 def _answers(port, seconds):
     import socket
     import time as _t
@@ -2607,6 +2632,10 @@ def serve(con, cfg, open_browser=False, token=None):
             raise SystemExit(f"Port {port} is in use (another Job Radar page?). Change [server] port in {where}.")
         raise
     ctx["srv"] = srv
+    if con is not None:
+        from . import update
+        if update.launched_by("serve"):
+            threading.Thread(target=keep_updated, args=(ctx,), daemon=True).start()
     url = f"http://127.0.0.1:{port}/" + ("" if con is not None else "settings") + (f"?t={token}" if token else "")
     print(f"Job Radar{' for ' + profile.active().name if con is not None else ' (new: start in Settings)'}: {url}")
     if token:

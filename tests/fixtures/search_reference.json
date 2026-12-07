@@ -108,6 +108,9 @@
    "remote_geo": [],
    "title_filter": []
   },
+  "update": {
+   "auto": true
+  },
   "watchlist": {
    "ashby": [],
    "greenhouse": [],

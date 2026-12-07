@@ -1,2 +1,2 @@
 """Job Radar: a personal job radar with sourced résumés and cover letters."""
-__version__ = "0.3.2"
+__version__ = "0.4.0"

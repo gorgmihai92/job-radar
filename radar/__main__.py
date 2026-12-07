@@ -16,6 +16,8 @@
   packet JOB_ID          build an application packet for one saved role
   schedule [HH:MM] [--weekdays]   write a macOS launchd job that runs `run` every day (or Mon-Fri)
   service on|off         keep the web page running in the background (starts at login, restarts if it stops)
+  update [--check]       move to the newest published release now (it also happens by itself about once a day);
+                         --check only says what it would do
 
 With one profile, --profile can be left out. RADAR_PROFILE also picks one. With several, `open` (and so
 setup.command) asks whose radar to open.
@@ -85,6 +87,15 @@ def main(argv):
         onboard.write_profile(argv[1], data, update=update)
         return 0
 
+    if cmd == "update":                   # the whole folder, not one profile
+        from . import update
+        out = update.maybe(force=True, check_only="--check" in argv)
+        if out == "updated":
+            update.restart_pages()
+        elif out == "blocked":
+            print(update.read_state().get("blocked", ""))
+        return {"updated": 0, "latest": 0, "later": 0, "off": 0, "blocked": 4, "failed": 1}[out]
+
     if cmd in ("serve", "open") and not name and not os.environ.get("RADAR_PROFILE") \
             and not [n for n in profile.names() if n != profile.EXAMPLE]:
         return setup_mode(cmd == "open")
@@ -111,6 +122,11 @@ def main(argv):
         if busy and not fx and "--force" not in argv:     # the page, the daily job or Claude: one paid search at a time
             print(f"A search is already running (started at {since}). Its roles appear on the Radar when it is done.")
             return 3
+        from . import update
+        if not fx and update.launched_by("daily") and update.maybe(log=lambda m: print("update:", m)) == "updated":
+            update.restart_pages()                        # then this search runs on the new code
+            con.close()
+            os.execv(sys.executable, [sys.executable, "-m", "radar", "--profile", p.name, "run"])
         return 0 if pipeline.safe_run(con, cfg, fixture=fx) else 1      # a crash closes its run, so the page does not wait on it
     if cmd == "score":
         return 0 if pipeline.safe_run(con, cfg, fetch=False) else 1
@@ -205,7 +221,7 @@ def schedule(p, argv):
         "Label": label,
         "ProgramArguments": [str(py), "-m", "radar", "--profile", p.name, "run"],
         "WorkingDirectory": str(profile.REPO),
-        "EnvironmentVariables": {"RADAR_HOME": str(profile.home())},
+        "EnvironmentVariables": {"RADAR_HOME": str(profile.home()), "RADAR_LAUNCHD": "daily"},
         "StartCalendarInterval": when,
         "StandardOutPath": str(p.log_path), "StandardErrorPath": str(p.log_path)}))
     print(f"wrote {plist}\nturn it on with:  launchctl load {plist}\nturn it off with: launchctl unload {plist}")
@@ -372,7 +388,7 @@ def service(p, cfg, state):
         "Label": label,
         "ProgramArguments": [str(Path(sys.executable)), "-m", "radar", "--profile", p.name, "serve"],
         "WorkingDirectory": str(profile.REPO),
-        "EnvironmentVariables": {"RADAR_HOME": str(profile.home())},
+        "EnvironmentVariables": {"RADAR_HOME": str(profile.home()), "RADAR_LAUNCHD": "serve"},
         "RunAtLoad": True, "KeepAlive": True,
         "StandardOutPath": str(p.data / "serve.log"), "StandardErrorPath": str(p.data / "serve.log")}))
     if subprocess.run(["launchctl", "load", str(plist)], capture_output=True).returncode:

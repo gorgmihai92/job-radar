@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -808,6 +809,9 @@ async function saveSearch(btn) {
     : '<h1>Moving to the background…</h1><p>This page comes back in a few seconds. Keep the terminal window open until it says you can close it.</p>';
   if (!out.stop_background) { const until = Date.now() + 45000; const w = async () => { try { if ((await fetch('/settings', {cache: 'no-store'})).ok) { location.reload(); return; } } catch (_) {} if (Date.now() < until) setTimeout(w, 2000); else document.querySelector('main').innerHTML = '<h1>The page did not come back</h1><p>Double-click setup.command in the Job Radar folder to open it.</p>'; }; setTimeout(w, 4000); }
 }
+async function saveUpdates(btn) {
+  await call('/api/settings/updates', {auto: S('u_auto').checked}, btn, 'updates');
+}
 async function saveComputer(btn) {
   const c = S('c_shared'), moved = c.checked !== c.defaultChecked;
   if (moved && !stGuard(btn.closest('section'), 'Saving this setting')) return;
@@ -1073,6 +1077,29 @@ def search_section(p, cfg, plan=None):
             + _err("search") + _save("Save how often and how many", "saveSearch") + "</section>")
 
 
+def updates_section(p, cfg):
+    """Automatic updates (radar/update.py): on unless the person turns them off."""
+    from . import update
+    auto = cfg.get("update", {}).get("auto", True) is not False
+    st = update.read_state()
+    ver = update.version_on_disk()
+    checked = (f" Last checked {time.strftime('%d %b %H:%M', time.localtime(st['checked']))}." if st.get("checked") else "")
+    notes = f"<a href='{update.NOTES_URL}v{e(ver)}' target=_blank rel=noopener>What is in version {e(ver)}</a>"
+    blocked = (f"<p class=m>{e(st['blocked'])}</p>" if st.get("blocked") and update.newer(st.get("latest", ""), ver) else "")
+    return ("<section class=card id=updates data-form><h2>Updates</h2>"
+            f"<p class=m>You have version {e(ver)}.{checked} {notes}.</p>" + blocked
+            + f"<div class=opts><label><input type=checkbox id=u_auto {'checked' if auto else ''}> Update Job Radar by itself "
+            "when a new version comes out (about once a day; your profile is never changed)</label></div>"
+            + _err("updates") + _save("Save updates", "saveUpdates") + "</section>")
+
+
+def save_updates(p, auto):
+    cur = p.config().get("update", {}).get("auto", True) is not False
+    if cur != bool(auto):
+        set_value(p.config_path, "update", "auto", bool(auto))
+    return 200, {"ok": True}
+
+
 def computer_section(p, cfg):
     shared = bool(cfg["server"].get("require_key", True))
     return ("<section class=card id=computer data-form><h2>This computer</h2>"
@@ -1320,9 +1347,9 @@ def page_body(ctx, q):
     if act is None:
         return start_page() if not q.get("form") else setup.form_page()
     cfg = act.config()
-    return ("<header class=ph><h1>Settings</h1><p class=m>Your keys, and who can open this page. Your facts and answers are on "
+    return ("<header class=ph><h1>Settings</h1><p class=m>Your keys, updates, and who can open this page. Your facts and answers are on "
             "<a href='/profile'>Profile</a>; what the search looks for, when it runs and what it costs are on <a href='/search'>Search</a>.</p></header>"
-            + keys_section(act) + computer_section(act, cfg)
+            + keys_section(act) + updates_section(act, cfg) + computer_section(act, cfg)
             + f"<script>{SETTINGS_JS}</script>"
             "<script>(function(){const to={documents:'/profile#documents',facts:'/profile#facts',standing:'/profile#standing',"
             "where:'/search#where',search:'/search#search',lanes:'/search#lanes'}[location.hash.slice(1)];if(to)location.replace(to)})()</script>")

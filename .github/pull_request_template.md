@@ -12,7 +12,7 @@
 - [ ] **Interface:** no screen changed, **or** before and after screenshots of each changed screen are below.
 - [ ] It keeps the promises in CONTRIBUTING.md: only sourced facts, data stays with the person, nothing done on their
       behalf, no new cost without the README's Costs table, tests offline.
-- [ ] If it sends anything new to anyone, the README's Privacy section says so.
+- [ ] If it sends anything new to anyone, "Privacy, in detail" in docs/DETAILS.md (and the README's privacy part) says so.
 - [ ] If a label or command changed, the README and the skills in `.claude/skills/` say the same.
 
 ## Search reference changes (if any)

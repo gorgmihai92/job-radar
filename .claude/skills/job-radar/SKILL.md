@@ -85,9 +85,17 @@ A contributor working on the code (CONTRIBUTING.md) can work anywhere: this is o
 | what happened in the last search | On the page: Search → Search history (the last 14 searches, whoever started them). `profiles/<name>/data/run.log` has only the daily ones and those you started from here. |
 | stop the page | `.venv/bin/radar --profile <name> service off` |
 | update their facts (new CV, LinkedIn) | the job-radar-profile skill, update mode |
+| update Job Radar now | section 4 (`.venv/bin/radar update`) |
+| stop automatic updates | On the page: Settings → Updates. Going back to an older release: section 4, and turn updates off there, or the next one comes back. |
 | add a profile from a zip, or move to another Mac | section 6 |
 
 ## 4. Update Job Radar to the latest release
+
+Since v0.4.0 Job Radar updates itself about once a day (the background page runs `radar/update.py`; Settings →
+Updates turns it off). When they ask to update now, run `.venv/bin/radar update` from the Job Radar folder: it does
+the checks below itself and says what it did (exit 0: done or already the latest; 4: this copy cannot update
+itself, and it prints why; 1: the new release did not start, so it went back). Then step 9. Use the steps below
+when that command does not exist yet (an install older than v0.4.0) or when it says this copy cannot update itself.
 
 People run **published releases** (`v0.3.0`, `v0.4.0`…), never the work in progress on `main`: a release is made
 only by the maintainer, after its checks pass (CONTRIBUTING.md). Their data in `profiles/` is ignored by git and is
@@ -135,6 +143,8 @@ they are; say so.
 `git describe --tags --exact-match` (none: they are not on a release, so go to LATEST). The previous one is the next
 older tag in `git tag -l 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$'`. Then steps 6 to 8 with
 that tag. Their data stays as it is; an older release reads a newer database (CONTRIBUTING.md promises it).
+Automatic updates would bring the newer release back within a day: tell them, and ask them to untick
+Settings → Updates on the page until a fixed release is out (then they tick it again).
 
 ## 5. Where their data is
 

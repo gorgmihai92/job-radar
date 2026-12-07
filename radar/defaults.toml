@@ -63,6 +63,10 @@ greenhouse = []
 lever = []
 ashby = []
 
+[update]
+auto = true                      # move to each new published release by itself, about once a day (Settings, Updates);
+                                 # with several profiles in one folder, any profile set to false keeps the folder as it is
+
 [server]
 port = 8787
 require_key = true               # the page opens only via the link `radar serve` prints; false on a computer only you use
