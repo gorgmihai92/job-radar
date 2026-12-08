@@ -76,7 +76,7 @@ button.p{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}butto
 select,input,textarea{background:var(--bg);border:1px solid var(--field);border-radius:8px;padding:6px 8px}select{max-width:100%}textarea{width:100%;min-height:60px;field-sizing:content;max-height:40vh}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}h3{font-size:14px;font-weight:600;margin:18px 0 6px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;vertical-align:bottom}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}td.nw,th.nw{white-space:nowrap;overflow-wrap:normal}.pill.on,.pill.on:hover{background:var(--card);color:var(--ink);border-color:var(--ink)}.bar{height:8px;background:var(--acc);border-radius:4px}.empty{color:var(--mute);padding:30px 0;text-align:center}
-.note{display:flex;gap:10px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 14px;margin:0 0 12px}.note.good{border-left-color:var(--good)}.note.warn{border-left-color:var(--warn)}.note.bad{border-left-color:var(--bad)}.note>span{flex:1}.note button.x{padding:0 8px;line-height:1.4}.note.float{position:fixed;top:max(64px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9;width:max-content;max-width:min(640px,92vw);box-shadow:0 8px 24px var(--shade)}.flag{border-left:3px solid var(--bad);padding-left:10px}.gap{border-left:3px solid var(--warn);padding-left:10px}.ok{border-left:3px solid var(--good);padding-left:10px}
+.note{display:flex;gap:10px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 14px;margin:0 0 12px}.note.good{border-left-color:var(--good)}.note.warn{border-left-color:var(--warn)}.note.bad{border-left-color:var(--bad)}.note>span{flex:1}.note button.x{padding:0 8px;line-height:1.4}.note.float{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9;width:max-content;max-width:min(640px,92vw);box-shadow:0 8px 24px var(--shade)}.flag{border-left:3px solid var(--bad);padding-left:10px}.gap{border-left:3px solid var(--warn);padding-left:10px}.ok{border-left:3px solid var(--good);padding-left:10px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 12px}.stats .card{margin:0}.stat b{display:block;font-size:22px}pre{white-space:pre-wrap;font-size:13px;color:var(--mute)}
 .ph{margin:0 0 14px}.ph .row{flex-wrap:nowrap;align-items:baseline}.ph h1{margin:4px 0 0;min-width:0}.ph p{margin:4px 0 0}.fit{white-space:nowrap}.step h2{display:flex;gap:10px;align-items:center;margin:0 0 10px;scroll-margin-top:72px}.step .n{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:99px;background:var(--chip);color:var(--ink);font-size:13px;font-weight:600}.step.now .n{background:var(--acc);color:var(--on-acc)}.step.done .n{background:none;border:1px solid var(--good);color:var(--good)}.step.later>h2{color:var(--mute)}.gaps{margin:0;padding-left:18px}details.card>pre{font:inherit;font-size:14px;color:var(--ink);max-width:72ch}
 .rewrites{padding-left:18px}.rewrites li{margin:0 0 10px}.rush .sub{margin-top:16px}.rush details{margin-top:12px}.rush h3{margin:0 0 6px}.rush .answers>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start;margin:10px 0}.rush .answers button{margin:0}
@@ -131,11 +131,17 @@ table.funnel th[scope=row]{color:var(--ink);font-weight:600}table.funnel tr:firs
 """
 
 JS = """
-function say(text,tone,undo,keep,onclose){   // one note at a time: it stays until the next action replaces it, or its ×
+function say(text,tone,undo,keep,onclose){   // one note at a time; it leaves after 5 s (not while pointed at or focused), errors stay until ×
  const d=document.createElement('div');d.className='note float '+(tone||'good');d.setAttribute('role',tone==='bad'?'alert':'status');
  const s=document.createElement('span');s.textContent=text+' ';d.append(s);[].concat(undo||[]).forEach(u=>s.append(u,' '));
  const x=document.createElement('button');x.className='x';x.setAttribute('aria-label','Close');x.textContent='×';x.onclick=()=>{d.remove();if(onclose)onclose()};d.append(x);
- document.querySelectorAll('.note.float').forEach(o=>o.remove());document.body.append(d);return d}
+ document.querySelectorAll('.note.float').forEach(o=>o.remove());document.body.append(d);
+ if(tone!=='bad'){let t;const stop=()=>clearTimeout(t),go=()=>{stop();t=setTimeout(()=>{if(d.contains(document.activeElement))return;d.remove();if(onclose)onclose()},5000)};
+  d.addEventListener('mouseenter',stop);d.addEventListener('mouseleave',go);d.addEventListener('focusin',stop);d.addEventListener('focusout',go);go()}
+ return d}
+function showUpdate(html){   // once per message: Job Radar updated itself, or a new version is out
+ if(!html)return;try{if(localStorage.getItem('upd')===html)return;localStorage.setItem('upd',html)}catch(_){}
+ const d=say('','good');d.querySelector('span').innerHTML=html}
 function leaveRow(row,text,undo,more){   // a Radar row leaves the list; one note says what happened, with Undo
  const all=[...document.querySelectorAll('.rr[data-row]')],i=all.indexOf(row);
  const near=all.slice(i+1).concat(all.slice(0,i).reverse()).find(r=>!r.hidden&&r!==row);
@@ -495,6 +501,15 @@ def tab_label(u, t, c):
     return t
 
 
+def _update_note():
+    """The update news (updated itself, or a new version waits): shown once per message, as a note at the bottom."""
+    try:
+        from . import update
+        return update.notice()
+    except Exception:
+        return ""
+
+
 def page(title, body, on="", ready=True, skip=""):
     """Every tab, the same app. ready=False: no profile yet, so the only way on is Settings (where setup starts).
     skip: (id, words) of a link past the navigation, for keyboards."""
@@ -510,6 +525,7 @@ def page(title, body, on="", ready=True, skip=""):
     except Exception:
         who = ""
     note = PREVIEW_NOTE if setup.PREVIEW else (banner(on) if ready else "")
+    upd = _update_note() if ready and not setup.PREVIEW else ""
     body = body.replace("<table", "<div class=tw><table").replace("</table>", "</table></div>")   # wide tables scroll, not the page
     who_title = f" title='Profile: {e(name)}'" if name else ""     # outside the f-string below: Python 3.11 cannot nest them
     who_tag = f"<span class=m style='margin-right:10px'>{e(who)}</span>" if who else ""
@@ -518,7 +534,7 @@ def page(title, body, on="", ready=True, skip=""):
             f"<title>{e(title)} · Job Radar</title><style>{CSS}{setup.SETUP_CSS}</style></head>"
             f"<body>{skip_link}<nav aria-label='Job Radar'><div class=in><b{who_title}>Job Radar</b>{who_tag}{nav}{run}<span class=brk></span>{quiet}</div></nav>"
             f"<main><div id=job>{job_html() or done_html()}</div>{note}{body}</main>"
-            f"<script>{JS}</script><script>showFlash();if(document.querySelector('#job .job'))watch();setInterval(peek,5000);addEventListener('visibilitychange',peek)</script></body></html>")
+            f"<script>{JS}</script><script>showFlash();showUpdate({json.dumps(upd)});if(document.querySelector('#job .job'))watch();setInterval(peek,5000);addEventListener('visibilitychange',peek)</script></body></html>")
 
 
 def run_state(idle=True):
