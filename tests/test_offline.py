@@ -211,7 +211,8 @@ def test_letter_edit():
 
 def test_apply_workspace():
     """To apply and Applied (1 Dec 2026): the queue, one role workspace, system words in plain sentences, a stale packet
-    that takes the filled button from "I applied", and a finished stage that keeps its follow-up date."""
+    that takes the filled button from "I applied", and a finished stage that keeps its follow-up date. Since 8 Dec 2026:
+    a role with no packet has no chip, and "I applied" fills only once the packet is checked (barFill, in the page)."""
     con = fresh_con()
     now = app.time.time()
     con.execute("INSERT INTO jobs(id,company,title,status,fit,rank) VALUES('s1','Acme','Designer','saved',7,9),('s2','Beta','Researcher','saved',6,5)")
@@ -219,14 +220,15 @@ def test_apply_workspace():
                 (json.dumps([{"text": "Hello.", "fact_ids": ["acme-ds"]}]), now, json.dumps(["acme-ds"])))
     con.commit()
     q = app.v_rush(con, {})
-    assert "Apply to the one that is ready" in q and "/rush?at=s1" in q and "Packet ready" in q and "No packet" in q
+    assert "Apply to the one that is ready" in q and "/rush?at=s1" in q and "Packet ready" in q and "No packet" not in q
     w = app.v_rush(con, {"at": ["s1"]})
     assert "role 1 of 2" in w and 'data-next="/rush?at=s2"' in w and "HTTP 403" not in w and "You apply through Workday." in w
-    assert "Looks right" in w and "Rebuild packet" in w and "class=p data-key=a" in w          # a fresh packet: "I applied" is filled
+    assert "Looks right" in w and "Rebuild packet" in w and "data-key=a aria-keyshortcuts=a data-primary=1" in w   # a fresh packet: "I applied" fills once checked
+    assert "<button class=p onclick='looksRight(this)'>" in w and "<kbd>" not in w.split("<details class=keyfold>")[0]   # the step to do is the filled one
     con.execute("UPDATE packets SET resume_facts=? WHERE job_id='s1'", (json.dumps(["gone-fact"]),))
     con.commit()
     w = app.v_rush(con, {"at": ["s1"]})
-    assert "Your facts changed" in w and "Apply with the old packet anyway" in w and "class=p data-key=a" not in w
+    assert "Your facts changed" in w and "Apply with the old packet anyway" in w and "data-primary=1" not in w and "onclick='looksRight(this)'" not in w
     assert app.live_words("open") == "The posting was open when this was built." and "403" not in app.live_words("HTTP 403")
     assert app.says_what("Researching how technology shapes attention.") and not app.says_what("Cut support tickets by 30%.")
     pipeline.feedback(con, "s2", "applied")

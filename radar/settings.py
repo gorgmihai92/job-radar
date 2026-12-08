@@ -809,14 +809,19 @@ async function saveSearch(btn) {
     : '<h1>Moving to the background…</h1><p>This page comes back in a few seconds. Keep the terminal window open until it says you can close it.</p>';
   if (!out.stop_background) { const until = Date.now() + 45000; const w = async () => { try { if ((await fetch('/settings', {cache: 'no-store'})).ok) { location.reload(); return; } } catch (_) {} if (Date.now() < until) setTimeout(w, 2000); else document.querySelector('main').innerHTML = '<h1>The page did not come back</h1><p>Double-click setup.command in the Job Radar folder to open it.</p>'; }; setTimeout(w, 4000); }
 }
-async function saveUpdates(btn) {
-  await call('/api/settings/updates', {auto: S('u_auto').checked}, btn, 'updates');
+async function tickSave(x, url, body) {   // a single box that saves as you tick it, and says so
+  const s = x.closest('section').querySelector('.saved'); if (s) s.textContent = 'Saving…';
+  x.disabled = true; const r = await post(url, body); x.disabled = false;
+  if (!r) { x.checked = x.defaultChecked; if (s) s.textContent = ''; return null; }
+  x.defaultChecked = x.checked; if (s) s.textContent = 'Saved.'; return r;
 }
-async function saveComputer(btn) {
-  const c = S('c_shared'), moved = c.checked !== c.defaultChecked;
-  if (moved && !stGuard(btn.closest('section'), 'Saving this setting')) return;
-  const out = await call('/api/settings/computer', {shared: c.checked}, btn, 'computer');
-  if (out && moved) { leaving = true; location.href = out.url || '/settings'; }   // the page's private link changes
+async function saveUpdates(x) {
+  await tickSave(x, '/api/settings/updates', {auto: x.checked});
+}
+async function saveComputer(x) {
+  if (!stGuard(x.closest('section'), 'Saving this setting')) { x.checked = x.defaultChecked; return; }
+  const out = await tickSave(x, '/api/settings/computer', {shared: x.checked});
+  if (out) { leaving = true; location.href = out.url || '/settings'; }   // the page's private link changes
 }
 function paidHint() {                    // what the paid search can cost at this many jobs per query, from the lanes as they are now
   const box = S('s_cost'); if (!box) return; const d = box.dataset, n = Math.round(+S('s_limit').value || 0);
@@ -828,9 +833,9 @@ function paidHint() {                    // what the paid search can cost at thi
   const cost = Math.min(jobs * +d.cpj, +d.cap), every = +d.every || 1, month = cost * 30 / every;
   const usd = x => '$' + x.toFixed(2);
   box.textContent = 'Up to ' + jobs + ' paid postings a search (' + (main ? d.places + ' place group' + (+d.places === 1 ? '' : 's') + ' × ' + n : '')
-    + (main && extra ? ', plus ' : '') + (extra ? extra + ' for the extra search' : '') + '): up to ' + usd(cost) + ' a search'
-    + (jobs * +d.cpj > +d.cap ? ' (your cap)' : '') + ', before Claude scores them. ' + (every > 1 ? 'Every ' + every + ' days' : 'Once a day')
-    + ', up to about ' + usd(month) + ' a month.' + (d.week ? ' Paid search in the last 7 days: ' + d.week + '.' : '');
+    + (main && extra ? ', plus ' : '') + (extra ? extra + ' for the extra search' : '') + '): the paid part costs at most ' + usd(cost)
+    + (jobs * +d.cpj > +d.cap ? ' (your cap)' : '') + ', at most ' + usd(month) + ' a month' + (every > 1 ? ' at one search every ' + every + ' days' : '') + '.'
+    + (d.about ? ' A whole search costs ' + d.about + ' lately.' : '') + (d.week ? ' Paid search in the last 7 days: ' + d.week + '.' : '');
 }
 addEventListener('DOMContentLoaded', () => { if (S('s_cost')) { paidHint(); ['s_limit', 's_treg'].forEach(id => S(id).addEventListener('input', paidHint)); S('s_treg').addEventListener('change', paidHint); } });
 async function rebuildDocs(btn) {
@@ -849,7 +854,7 @@ async function rebuildDocs(btn) {
 }
 async function deleteProfile(btn) {
   if (prompt('This deletes your profile: facts, documents, keys, saved roles and packets. Type DELETE to confirm.') !== 'DELETE') return;
-  const out = await call('/api/settings/delete', {}, btn, 'computer');
+  const out = await call('/api/settings/delete', {}, btn, 'delete');
   if (out) { leaving = true; document.querySelector('main').innerHTML = '<h1>Profile deleted</h1><p>Double-click setup.command to start again.</p>'; }
 }
 """
@@ -872,11 +877,12 @@ function factEdit(b) {
   fields.forEach(([k, l]) => { const lab = document.createElement('label'); lab.className = 'm'; lab.htmlFor = id + k; lab.textContent = l;
     const x = document.createElement(k === 'text' ? 'textarea' : 'input'); x.id = id + k; x.name = k; x.defaultValue = f[k] || '';
     if (k === 'start' || k === 'end') x.className = 'short';
-    x.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) factSave(ed.querySelector('.p')); if (ev.key === 'Escape') factClose(row, true); });
+    x.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) factSave(ed.querySelector('[data-fsave]')); if (ev.key === 'Escape') factClose(row, true); });
     ed.append(lab, x); });
   if (row.dataset.what) { const h = document.createElement('p'); h.className = 'm'; h.textContent = 'Add what changed because of it: a result, a number, or who gained.'; ed.append(h); }
   const a = document.createElement('div'); a.className = 'acts';
-  const sv = document.createElement('button'); sv.className = 'p'; sv.textContent = row.dataset.held ? 'Save and use it' : 'Save'; sv.onclick = () => factSave(sv);
+  const sv = document.createElement('button'); sv.dataset.fsave = ''; sv.textContent = row.dataset.held ? 'Save and use it' : 'Save'; sv.onclick = () => factSave(sv);
+  ed.addEventListener('input', () => sv.classList.toggle('p', [...ed.querySelectorAll('input,textarea')].some(x => x.value !== x.defaultValue)));   // Save fills once changed
   const cn = document.createElement('button'); cn.className = 'quiet'; cn.textContent = 'Cancel'; cn.onclick = () => factClose(row, true);
   a.append(sv, cn); ed.append(a);
   row.querySelectorAll(':scope > .ft, :scope > [data-res]').forEach(x => x.hidden = true);
@@ -912,8 +918,9 @@ async function heldOk(b) {
   const r = await post('/api/settings/facts/confirm', {ok: [row.dataset.id]}); if (!r) { b.disabled = false; return; }
   const list = [...document.querySelectorAll('#facts .fact[data-id="' + CSS.escape(row.dataset.id) + '"]')].map(x => [x, x.innerHTML]);
   factPaint(row, JSON.parse(row.dataset.f || '{}'), (row.querySelector('.src') || {}).textContent.replace(/^Source: /, ''), false);
+  bump('held', -1);
   result(row, 'Used in résumés, letters and scoring from now on.', r.undo ? async () => { const x = await factUndo(r.undo);
-    if (x) list.forEach(([el, h]) => { el.innerHTML = h; el.dataset.held = 1; }); return x; } : null);
+    if (x) { list.forEach(([el, h]) => { el.innerHTML = h; el.dataset.held = 1; }); bump('held', 1); } return x; } : null);
 }
 async function factRemove(b) {
   const row = factOf(b), f = JSON.parse(row.dataset.f || '{}'), n = +row.dataset.under || 0, w = factWords(f);
@@ -977,8 +984,7 @@ def preferences_section(ans):
     group = lambda name, label, hint, body: (f"<div class=q role=group aria-labelledby=gl-{name} id={name}><span class=gl id=gl-{name}>{label}</span>"
                                              + (f"<span class=m>{hint}</span>" if hint else "") + f"{body}<span class=err id=err-{name} role=alert></span></div>")
     return ("<section class=card id=where data-form><h2>Where and level</h2>"
-            "<p class=m>Roles in places you cannot work, or at levels you do not want, are dropped before Claude scores them, "
-            "so they cost nothing and never reach your Radar.</p>"
+            "<p class=m>Roles outside these are dropped before scoring, so they cost nothing.</p>"
             "<form id=prefs onsubmit='return false'>"
             + q("based_in", "Where are you based?", "City and country, for example Bucharest, Romania.",
                 f"<input type=text id=based_in name=based_in value='{v('based_in')}' class=mid>")
@@ -1011,12 +1017,12 @@ def titles_section(cfg):
     """Title words: one list to look for, one never to show. The minus syntax stays in the file, not on screen."""
     inc, nev = title_lists(cfg)
     return ("<section class=card id=titles data-form><h2>Title words</h2>"
-            "<p class=m>The first check every role meets, before it is scored or paid for. A short, exact list keeps the search cheap "
-            "and the Radar free of other trades.</p>"
+            "<p class=m>The first check every role meets, before it is scored or paid for.</p>"
             + _tags("include", inc, "Look for titles with", "A role is kept only when its title has one of these. Empty: any title.",
                     "Add a title word to look for")
-            + _tags("never", nev, "Never show titles with", "A role whose title has one of these is dropped, unless a longer phrase you look "
-                    "for holds the word: “design engineer” beats “engineer”.", "Add a title word never to show")
+            + f"<details class=never><summary>Never show titles with ({len(nev)})</summary>"
+            + _tags("never", nev, "Never show titles with", "Dropped, unless a longer phrase you look for holds the word: "
+                    "“design engineer” beats “engineer”.", "Add a title word never to show") + "</details>"
             + _err("titles") + _save("Save title words", "saveTitles") + "</section>")
 
 
@@ -1027,8 +1033,7 @@ def keys_section(p):
         val = env.get(k)
         return f"<span class=chip id=kstate-{k}>{f'set, ends …{e(val[-4:])}' if val else 'not set'}</span>"
     q = setup._q
-    return ("<section class=card id=keys data-form><h2>Keys</h2><p class=m>Stored only on this computer, in your profile folder. "
-            "Paste a new one to replace it; each is checked before it is saved.</p>"
+    return ("<section class=card id=keys data-form><h2>Keys</h2><p class=m>Stored only on this computer. Paste a new one to replace it.</p>"
             + q("ANTHROPIC_API_KEY", f"Anthropic API key {show('ANTHROPIC_API_KEY')}",
                 "Claude scores roles and writes your packets with it. From "
                 "<a href='https://console.anthropic.com/settings/keys' target=_blank rel=noopener>console.anthropic.com</a>.",
@@ -1065,7 +1070,7 @@ def search_section(p, cfg, plan=None):
     plan = plan or {}
     data = " ".join(f"data-{k}='{e(str(v), quote=True)}'" for k, v in plan.items())
     return ("<section class=card id=search data-form><h2>How often and how many</h2>"
-            "<p class=m>More paid postings find more roles and cost more; a higher lowest score keeps your Radar short.</p>" + sched
+            "<p class=m>More paid postings find more roles and cost more.</p>" + sched
             + "<div class=q><div class=opts><label><input type=checkbox id=s_treg " + ("checked" if on else "")
             + "> Search career pages and LinkedIn through Treg (paid)</label></div>"
             f"<span class=m id=s_treg_note>{'Your Treg token is set' if token else 'Needs a Treg token'} under <a href='/settings#keys'>Settings, Keys</a>. "
@@ -1078,19 +1083,22 @@ def search_section(p, cfg, plan=None):
 
 
 def updates_section(p, cfg):
-    """Automatic updates (radar/update.py): on unless the person turns them off."""
+    """Automatic updates (radar/update.py): on unless the person turns them off. The box saves as you tick it."""
     from . import update
     auto = cfg.get("update", {}).get("auto", True) is not False
     st = update.read_state()
     ver = update.version_on_disk()
+    latest = st.get("latest", "")
+    state = (f"{e(latest.lstrip('v'))} is available" if update.newer(latest, ver) else f"{e(ver)}, the latest" if latest else e(ver))
     checked = (f" Last checked {time.strftime('%d %b %H:%M', time.localtime(st['checked']))}." if st.get("checked") else "")
-    notes = f"<a href='{update.NOTES_URL}v{e(ver)}' target=_blank rel=noopener>What is in version {e(ver)}</a>"
-    blocked = (f"<p class=m>{e(st['blocked'])}</p>" if st.get("blocked") and update.newer(st.get("latest", ""), ver) else "")
-    return ("<section class=card id=updates data-form><h2>Updates</h2>"
-            f"<p class=m>You have version {e(ver)}.{checked} {notes}.</p>" + blocked
-            + f"<div class=opts><label><input type=checkbox id=u_auto {'checked' if auto else ''}> Update Job Radar by itself "
+    notes = f"<a href='{update.NOTES_URL}v{e(ver)}' target=_blank rel=noopener>What is in {e(ver)}</a>"
+    news = update.notice()
+    return ("<section class=card id=updates><h2>Updates</h2>"
+            f"<p>Version {state}.<span class=m>{checked} {notes}.</span></p>"
+            + (f"<p class=m>{news}</p>" if news else "")
+            + f"<div class=opts><label><input type=checkbox id=u_auto {'checked' if auto else ''} onchange='saveUpdates(this)'> Update Job Radar by itself "
             "when a new version comes out (about once a day; your profile is never changed)</label></div>"
-            + _err("updates") + _save("Save updates", "saveUpdates") + "</section>")
+            + _err("updates") + "<span class='m saved' role=status></span></section>")
 
 
 def save_updates(p, auto):
@@ -1101,14 +1109,18 @@ def save_updates(p, auto):
 
 
 def computer_section(p, cfg):
+    """Who can open this page: saves as you tick it (the page's private link then changes)."""
     shared = bool(cfg["server"].get("require_key", True))
-    return ("<section class=card id=computer data-form><h2>This computer</h2>"
-            f"<div class=opts><label><input type=checkbox id=c_shared {'checked' if shared else ''}> Other people log in to this computer "
-            "(the page opens only through your private link; setup.command opens it for you)</label></div>"
-            + _save("Save who can open this page", "saveComputer") +
-            f"<h3>Delete my profile</h3><p class=m>Deletes your facts, documents, keys, saved roles and packets from this computer; "
-            f"it cannot be undone. Your profile lives in <code>{e(str(p.root))}</code>.</p>"
-            + _err("computer") + "<div class=acts><button class=d onclick='deleteProfile(this)'>Delete my profile</button></div></section>")
+    return ("<section class=card id=computer><h2>Who can open this page</h2>"
+            f"<div class=opts><label><input type=checkbox id=c_shared {'checked' if shared else ''} onchange='saveComputer(this)'> Other people log in "
+            "to this computer (the page opens only through your private link; setup.command opens it for you)</label></div>"
+            + _err("computer") + "<span class='m saved' role=status></span></section>")
+
+
+def delete_section(p):
+    return ("<section class=card id=delete><h2>Delete my profile</h2><p class=m>Deletes your facts, documents, keys, saved roles and packets "
+            f"from this computer; it cannot be undone. Your profile lives in <code>{e(str(p.root))}</code>.</p>"
+            + _err("delete") + "<div class=acts><button class=d onclick='deleteProfile(this)'>Delete my profile</button></div></section>")
 
 
 def _facts_file(p):
@@ -1172,12 +1184,11 @@ def held_section(p):
         f"<div class='card fact' {_fact_attrs(f, kids, why='marked to confirm')}><div class=ft><span class=fx>{e(_words(f))}</span></div>"
         f"<div class=meta><span class='m src'>Source: {e(f.get('source', '') or 'none')}</span></div>"
         f"<div class=acts data-res><button onclick='heldOk(this)' aria-label='Right, use it: {e(_words(f)[:60], quote=True)}'>Right: use it</button>"
-        f"<button onclick='factEdit(this)' aria-label='Edit, then use it: {e(_words(f)[:60], quote=True)}'>Edit, then use it</button>"
+        f"<button class=quiet onclick='factEdit(this)' aria-label='Edit, then use it: {e(_words(f)[:60], quote=True)}'>Edit, then use it</button>"
         f"<button class='quiet d' onclick='factRemove(this)' aria-label='Wrong, remove it: {e(_words(f)[:60], quote=True)}'>Wrong: remove it</button></div>"
         "<span class='m said' role=status></span></div>" for f in rows)
     return (f"<section class='card gap' id=held><h2>{n} fact{'s wait' if n != 1 else ' waits'} for your OK</h2>"
-            f"<p class=m>Your documents disagree on {'these' if n != 1 else 'this'}, so résumés, letters and scoring leave "
-            f"{'them' if n != 1 else 'it'} out until you say which is right. A copy of your facts is kept before every change.</p>"
+            f"<p class=m>Your documents disagree here; résumés and letters leave {'them' if n != 1 else 'it'} out until you say which is right.</p>"
             + items + (f"<p class=m>{others} other line{'s are' if others != 1 else ' is'} not used yet (no source, or a [TODO]). "
                        "<button class=quiet onclick=\"factShow(document.querySelector('[data-f=held]'));location.hash='facts'\">Show "
                        f"{'them' if others != 1 else 'it'}</button></p>" if others else "") + "</section>")
@@ -1228,20 +1239,14 @@ def facts_section(p):
     nwhat = sum(1 for f in fs if f.get("kind") == "bullet" and says_what(f.get("text", "")))
     pill = lambda key, label, n, on=False: (f"<button class='pill{' on' if on else ''}' data-f={key} aria-pressed={'true' if on else 'false'} "
                                             f"onclick='factShow(this)'>{label} <span class=n>{n}</span></button>")
-    per = fx.get("person", {})
-    contact = " · ".join(e(x) for x in [per.get("email", ""), per.get("phone", "")] + per.get("links", []) if x)
     return ("<section class=card id=facts><h2>All facts</h2>"
-            "<p class=m>Résumés and letters are built only from these lines, each with where it was found. Correct a line in your own words "
-            "and the next packet uses it; a line that says only what you did gains from what changed because of it.</p>"
+            "<p class=m>Résumés and letters are built only from these lines. Edit one and the next packet uses your words.</p>"
             "<div class=fbar><label class=m for=ffind>Find a fact</label><input type=search id=ffind oninput='factFilter()' autocomplete=off>"
             "<span class=views role=group aria-label='Which facts'>"
             + pill("all", "All", len(fs), True) + (pill("held", "Not used yet", nheld) if nheld else "")
             + (pill("what", "No result stated", nwhat) if nwhat else "") + "</span></div>"
             "<p class=m id=fwhat hidden>These lines say what you did, not what changed because of it. Add the result, a number, "
             "or who gained, and résumés and letters can say it too.</p>"
-            f"<div class=card><b>{e(per.get('name', ''))}</b> <span class=m>{e(per.get('headline', ''))}</span>"
-            f"<p class=m>{contact}<br>{e(per.get('work_preference', ''))} Work rights: {e(per.get('work_rights', ''))}. "
-            "Where you are based and can work: <a href='/search#where'>Search</a>.</p></div>"
             + "".join(out) + "<p class=empty id=fnone hidden>No fact matches.</p></section>")
 
 
@@ -1264,16 +1269,40 @@ def to_you(t, fx=None):
 CLAUDE_ASK = "update my Job Radar profile"
 
 
+def _built(p, text=None):
+    """'81 facts from 15 documents · last built 3 Dec 2026'."""
+    import datetime as dt
+    files = sorted(x.name for x in p.sources.iterdir()) if p.sources.exists() else []
+    try:
+        text = text if text is not None else p.facts_path.read_text()
+        fs = [f for f in tomllib.loads(text).get("fact", []) if f.get("id")]
+        m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", text.splitlines()[0] if text else "")
+        built = dt.date.fromisoformat(m.group(1)) if m else dt.date.fromtimestamp(p.facts_path.stat().st_mtime)
+        when = f" · last built {built:%-d %b %Y}"
+    except (OSError, ValueError):
+        fs, when = [], ""
+    return f"{len(fs)} facts from {len(files)} document{'s' if len(files) != 1 else ''}{when}"
+
+
+def person_head(p):
+    """Who the profile is, first on Profile: name, headline, how to reach you, and what the facts were built from."""
+    try:
+        per = tomllib.loads(p.facts_path.read_text()).get("person", {})
+    except (OSError, ValueError):
+        return ""
+    contact = " · ".join(e(x) for x in [per.get("email", ""), per.get("phone", "")] + list(per.get("links", [])) if x)
+    rights = f" Work rights: {e(per.get('work_rights', ''))}." if per.get("work_rights") else ""
+    return (f"<div class=person><p class=pname><b>{e(per.get('name', ''))}</b> <span class=m>{e(per.get('headline', ''))}</span></p>"
+            f"<p class=m>{contact}</p><p class=m>{e(per.get('work_preference', ''))}{rights} <a href='/search#where'>Change where you can work</a></p>"
+            f"<p class=m>{_built(p)}</p></div>")
+
+
 def documents_section(p, notice=""):
     """Where these came from: the documents, what the last check changed, and how to update them (with Claude, or here)."""
     files = sorted(x.name for x in p.sources.iterdir()) if p.sources.exists() else []
     q = setup._q
     try:
         text, fx, fs, held, kids = _facts_file(p)
-        m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", text.splitlines()[0] if text else "")
-        import datetime as dt
-        built = dt.date.fromisoformat(m.group(1)) if m else dt.date.fromtimestamp(p.facts_path.stat().st_mtime)
-        when = f" · last built {built:%-d %b %Y}"
         todo, changed = setup._header_lists(text)
         draft = []
         d = p.data / "onboard-draft.json"
@@ -1285,7 +1314,7 @@ def documents_section(p, notice=""):
         todo, changed = setup._with_texts(todo, fx, draft), setup._with_texts(changed, fx, draft)
         todo, changed = [to_you(t, fx) for t in todo], [to_you(t, fx) for t in changed]
     except (OSError, ValueError):
-        fs, when, todo, changed = [], "", [], []
+        todo, changed = [], []
     chip = lambda label, t, name: (f"<button data-c='{e(t, quote=True)}' aria-label='{e(name, quote=True)}' onclick='cp(this)'>"
                                    f"<span data-label>{e(label)}</span></button>")
     notes = ""
@@ -1296,12 +1325,10 @@ def documents_section(p, notice=""):
                  + (f"<p class=m>The independent check compared every line with your documents and changed these.</p><ul>"
                     + "".join(f"<li>{e(t)}</li>" for t in changed) + "</ul>" if changed else "") + "</details>")
     return ("<section class=card id=documents><h2>Where these came from</h2>" + notice
-            + f"<p><span class=nfacts>{len(fs)}</span> facts from {len(files)} document{'s' if len(files) != 1 else ''}{when}.</p>"
             + (f"<details><summary>Show the {len(files)} documents</summary><ul>" + "".join(f"<li>{e(x)}</li>" for x in files) + "</ul></details>"
                if files else "") + notes
-            + "<h3>Update with Claude</h3><p>New work, a new CV or a changed LinkedIn: open the Job Radar folder in Claude (Claude Code, "
-            f"or the Code tab of the Claude desktop app) and ask <b>“{CLAUDE_ASK}”</b>. Claude reads your documents, a second Claude "
-            "checks every line, and it asks you about anything they disagree on. It runs on your Claude plan, not on your API key.</p>"
+            + "<h3>Update with Claude</h3><p>New work or a new CV: open the Job Radar folder in Claude Code (or the Code tab of the Claude app) and ask <b>“"
+            f"{CLAUDE_ASK}”</b>. It runs on your Claude plan, and a second Claude checks every line.</p>"
             "<div class=acts>" + chip("Copy the request", CLAUDE_ASK, "Copy the request: " + CLAUDE_ASK)
             + chip("Copy the folder", str(profile.REPO), "Copy the folder: " + str(profile.REPO)) + "</div>"
             f"<p class=m>The folder: <code>{e(str(profile.REPO))}</code></p>"
@@ -1347,9 +1374,8 @@ def page_body(ctx, q):
     if act is None:
         return start_page() if not q.get("form") else setup.form_page()
     cfg = act.config()
-    return ("<header class=ph><h1>Settings</h1><p class=m>Your keys, updates, and who can open this page. Your facts and answers are on "
-            "<a href='/profile'>Profile</a>; what the search looks for, when it runs and what it costs are on <a href='/search'>Search</a>.</p></header>"
-            + keys_section(act) + updates_section(act, cfg) + computer_section(act, cfg)
+    return ("<header class=ph><h1>Settings</h1><p class=m>Your keys, updates and who can open this page.</p></header>"
+            + keys_section(act) + updates_section(act, cfg) + computer_section(act, cfg) + delete_section(act)
             + f"<script>{SETTINGS_JS}</script>"
             "<script>(function(){const to={documents:'/profile#documents',facts:'/profile#facts',standing:'/profile#standing',"
             "where:'/search#where',search:'/search#search',lanes:'/search#lanes'}[location.hash.slice(1)];if(to)location.replace(to)})()</script>")

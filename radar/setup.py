@@ -38,7 +38,7 @@ SETUP_CSS = """
 .steps{list-style:none;padding:0}.steps li{padding:4px 0}.fact{display:block;padding:8px 0;border-bottom:1px solid var(--line)}
 .fact label{display:flex;gap:10px;align-items:baseline}.fact:has([name=remove]:checked) label span{text-decoration:line-through;color:var(--bad)}.fact .meta{margin:2px 0 0 26px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
 .fact .chip{white-space:nowrap}.fact .src{overflow-wrap:anywhere}.role{font-weight:600;margin-top:10px}
-.chip.warn{background:none;border:1px solid var(--warn);color:var(--warn)}.card>h3:first-child{margin-top:0}
+.chip.warn{color:var(--warn)}.card>h3:first-child{margin-top:0}
 .q .gl{display:block;font-weight:600;margin-bottom:4px}#held .opts{margin:6px 0 0}#held .fact:has([data-a=remove]:checked)>span{text-decoration:line-through;color:var(--bad)}
 """
 

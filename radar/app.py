@@ -22,34 +22,44 @@ CSS = """
 a{color:var(--acc)}section[id],[id=job]{scroll-margin-top:72px}summary{cursor:pointer}details>summary{margin-bottom:8px}
 .card>h2:first-child,section.card>h2{margin-top:0}input[type=file]{max-width:100%}pre,dd,td,.t{overflow-wrap:anywhere}
 .tw{overflow-x:auto}.tw td button{white-space:nowrap}.flash{border-color:var(--good)}.flash button{margin-left:8px}
-a.btn{display:inline-block;background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--ink);text-decoration:none}
-a.btn.p{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}button.chip{border:1px solid var(--line);color:var(--ink);cursor:copy}
-button.chip::after{content:" ⧉";color:var(--mute)}a.t:hover{text-decoration:underline}button.d{color:var(--bad);border-color:var(--bad)}
-.pill{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--chip);color:var(--ink);text-decoration:none;font-size:14px}
-.chip.st{background:none;border:1px solid var(--line)}.chip.new{background:var(--acc);color:var(--on-acc)}
+a.btn{display:inline-block;background:none;border:1px solid var(--field);border-radius:8px;padding:6px 12px;color:var(--ink);text-decoration:none}
+a.btn:hover,button:not(.p):not(.quiet):not(.x):not(.pill):hover{background:var(--chip)}
+a.btn.p{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}a.btn.p:hover{background:var(--acc)}
+a.t:hover{text-decoration:underline}button.d{color:var(--bad);border-color:var(--bad)}
+.pill{display:inline-block;padding:4px 12px;border-radius:99px;background:var(--chip);border:1.5px solid transparent;color:var(--ink);text-decoration:none;font-size:14px}
+.pill:hover{border-color:var(--line)}
 [hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,'Segoe UI',sans-serif}
 nav{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
 nav .in{max-width:var(--w);margin:0 auto;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 a:has(>button){text-decoration:none}.card .card{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0 0;margin:14px 0 0;background:none}
 code{overflow-wrap:anywhere}
-.job .track{height:6px;background:var(--chip);border-radius:3px;margin:10px 0 6px;overflow:hidden}.job .track div{height:6px;background:var(--acc);transition:width 1s linear}
+.job .track{height:6px;background:var(--chip);border-radius:3px;margin:10px 0 6px;overflow:hidden}.job .track div{height:6px;background:var(--acc)}
+@media (prefers-reduced-motion:no-preference){.job .track div{transition:width 1s linear}}
 .job ol{list-style:none;padding:0;margin:6px 0 0}.job li{padding:2px 0;color:var(--mute)}.job li.now{color:var(--ink);font-weight:600}.job li.done{color:var(--good)}
 nav b{margin-right:12px}nav a{color:var(--mute);text-decoration:none;padding:6px 10px;border-radius:8px;white-space:nowrap}nav a:hover{color:var(--ink);background:var(--chip)}
 nav a.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--acc);border-radius:8px 8px 0 0}nav .tabs{display:flex;gap:2px;flex-wrap:wrap}nav .n{font-variant-numeric:tabular-nums}
 nav .quiet{display:flex;gap:2px}nav .quiet a{font-size:13px;padding:6px 6px}#runstate:empty{display:none}#runstate{min-width:0;flex:0 1 auto;margin:0 6px}#runstate .pill{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px;font-variant-numeric:tabular-nums}nav b,nav .tabs,nav .quiet,nav .in>.m{flex:none;white-space:nowrap}
 html{scroll-padding-top:72px}summary{padding:3px 0}.note button.x{min-width:24px;min-height:24px}.job li .m{font-weight:400}.job details{margin:6px 0 0}.job details>summary{margin:0;font-size:13px;color:var(--mute)}
-button.s{background:none;border-color:var(--acc);color:var(--acc)}.res{margin:0;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline}.res:focus{outline:none}.res .also{flex-basis:100%}
-.views,.lanes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.pill .n{margin-left:6px;font-variant-numeric:tabular-nums;opacity:.85}.last{margin:0 0 12px;color:var(--mute);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.last button{font-size:13px;padding:4px 10px}
+#runstate>button{padding:4px 10px;font-size:14px;white-space:nowrap}.res{margin:0;display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline}.res:focus{outline:none}.res .also{flex-basis:100%}
+.views,.lanes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.pill .n{margin-left:6px;font-variant-numeric:tabular-nums;opacity:.85}
+.vtabs{display:flex;gap:4px 18px;flex-wrap:wrap;margin:0 0 12px;border-bottom:1px solid var(--line)}.vtabs a{color:var(--mute);text-decoration:none;padding:6px 0;display:inline-block;margin-bottom:-1px}.vtabs a:hover{color:var(--ink)}
+.vtabs a.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--ink)}.vtabs .n{margin-left:6px;font-variant-numeric:tabular-nums}
+.rhead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 12px}.rhead h1{margin:0}.rhead .sp{flex:1}.rhead .go{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.farbox{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--ink);min-height:24px}.farbox input{width:24px;height:24px;margin:0;accent-color:var(--acc)}
+.skip{position:absolute;left:8px;top:-60px;z-index:20;background:var(--card);padding:8px 12px;border-radius:8px;border:1px solid var(--line)}.skip:focus{top:8px}
+.docrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}.docrow b{min-width:5.5rem}.docrow .sep{color:var(--mute)}.docrow a{display:inline-block;padding:3px 0}
+.keyfold{margin:0;font-size:13px}.keyfold>summary{color:var(--mute);margin:0}.keyfold[open]{flex-basis:100%}.keyfold dl{grid-template-columns:auto 1fr;margin:6px 0}.keyfold kbd{margin:0}
+.ph .row:has(.hstate){flex-wrap:wrap}.person{margin:8px 0 6px}.person p{margin:2px 0}.pname b{font-size:17px;margin-right:6px}.acts.fuacts{margin:4px 0 0;gap:2px 4px}.fuacts button{padding:3px 8px;font-size:14px}.hstate{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.hstate .acts{margin:0;justify-content:flex-end}@media (max-width:620px){.hstate{align-items:flex-start;flex-basis:100%}.hstate .acts{justify-content:flex-start}}
 .rr{padding:10px 16px;margin:0 0 8px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"t f a" "w w w" "r r r";column-gap:12px;align-items:center}
 .rr>h3{grid-area:t;margin:0;font-size:16px;line-height:1.35;min-width:0;overflow-wrap:anywhere}.rr>.fit{grid-area:f;margin:0}.rr>.acts{grid-area:a;margin:0;flex-wrap:nowrap;gap:6px}.rr>.where{grid-area:w}.rr>.read{grid-area:r}
-.rr>.acts>button,.rr>.acts>.btn,.rr>.acts summary{padding:4px 10px;font-size:14px}.rr .readpost{display:none}
+.rr>.acts>button,.rr>.acts>.btn,.rr>.acts summary{padding:4px 10px;font-size:14px}.rr .where a.out{white-space:nowrap;padding:2px 0;display:inline-block}
 .rr h3 a{color:var(--ink);text-decoration:none}.rr h3 a:hover{text-decoration:underline}.rr .where{margin:2px 0 0;font-size:13px;color:var(--mute)}.rr .co{color:var(--ink)}
 .rr dl{max-width:80ch}.rr details.read{margin:4px 0 0;min-width:0}.rr details.read>summary{margin:0;display:flex;gap:6px;list-style:none;font-size:14px;max-width:80ch}.rr details.read>summary::-webkit-details-marker{display:none}
 .rr details.read>summary::before{content:"▸";color:var(--mute);flex:none}.rr details.read[open]>summary::before{content:"▾"}
 .rr .why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;min-width:0}.rr details.read[open] .why{-webkit-line-clamp:unset}
-.rr.gone{display:block;padding:10px 16px;border-left:3px solid var(--good)}.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.filters .lanes{margin:0;min-width:0}.pill.farp{background:none;border:1px solid var(--line)}.pill.farp.on{border-color:var(--acc)}
-@media (max-width:720px){.rr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t f" "w w" "r r" "a a"}.rr>.acts{margin-top:8px}.rr .post{display:none}.rr .readpost{display:flex}.rr .why{-webkit-line-clamp:2}.filters .lanes{flex:1 1 100%}}.chip.v{background:none;border:1px solid var(--line);color:var(--ink);margin-left:4px;white-space:nowrap}.chip.v.far{border-color:var(--warn);color:var(--warn)}.chip.v.open{border-color:var(--good);color:var(--good)}
-details.menu{position:relative;display:inline-block}details.menu>summary{list-style:none;margin:0;background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 12px}details.menu>summary::-webkit-details-marker{display:none}
+.rr.gone{display:block;padding:10px 16px;border-left:3px solid var(--good)}.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.filters .lanes{margin:0;min-width:0}
+@media (max-width:720px){.rr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t f" "w w" "r r" "a a"}.rr>.acts{margin-top:8px}.rr .why{-webkit-line-clamp:2}.filters .lanes{flex:1 1 100%}}.chip.v{margin-left:6px;white-space:nowrap}.chip.v.far{color:var(--warn)}.chip.v.open{color:var(--good)}
+details.menu{position:relative;display:inline-block}details.menu>summary{list-style:none;margin:0;background:none;border:1px solid transparent;border-radius:8px;padding:6px 8px;color:var(--acc)}details.menu>summary:hover{text-decoration:underline}details.menu>summary::-webkit-details-marker{display:none}
 details.menu .list{position:absolute;z-index:4;left:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px var(--shade);padding:6px;display:flex;flex-direction:column;min-width:230px;max-width:min(300px,86vw)}
 details.menu.up .list{top:auto;bottom:calc(100% + 4px)}.rush details.menu,.acts details.menu{margin:0}details.menu .list button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:6px}details.menu .list button:hover,details.menu .list button:focus-visible{background:var(--chip)}details.menu .list .m{padding:2px 10px}
 details.grp>summary{margin:24px 0 8px}details.grp>summary h2,section.grp>h2{display:inline;margin:0}section.grp>h2{display:block;margin:12px 0 8px}.div{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:16px 0 8px}.div::after{content:"";flex:1;border-top:1px solid var(--line)}
@@ -58,25 +68,26 @@ details.why>summary b{font-weight:600;margin-right:8px}details.why[open]>summary
 nav .sp{flex:1}main{max-width:calc(var(--w) + 32px);margin:0 auto;padding:20px 16px 60px}h1{font-size:22px;margin:4px 0 16px}h2{font-size:16px;margin:24px 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
 .row{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}.t{font-weight:600;font-size:16px;color:var(--ink);text-decoration:none}.m{color:var(--mute);font-size:13px}
-.fit{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}.chip{display:inline-block;background:var(--chip);border-radius:99px;padding:1px 9px;font-size:12px;color:var(--mute)}
+.fit{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}.chip{display:inline-block;font-size:13px;color:var(--mute)}
+.chip.v::before,.chip.ps::before,.chip.st::before,.chip.due::before,.chip.warn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
 dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:10px 0 0}dt{color:var(--mute);font-size:13px}dd{margin:0}
-button,select,input,textarea{font:inherit;color:inherit}button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button,select,input,textarea{font:inherit;color:inherit}button{background:none;border:1px solid var(--field);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--ink)}
 button.p{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}button:disabled{opacity:.5;cursor:not-allowed}.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
 select,input,textarea{background:var(--bg);border:1px solid var(--field);border-radius:8px;padding:6px 8px}select{max-width:100%}textarea{width:100%;min-height:60px;field-sizing:content;max-height:40vh}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}h3{font-size:14px;font-weight:600;margin:18px 0 6px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500;vertical-align:bottom}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}td.nw,th.nw{white-space:nowrap;overflow-wrap:normal}.pill.on{background:var(--acc);color:var(--on-acc)}.bar{height:8px;background:var(--acc);border-radius:4px}.empty{color:var(--mute);padding:30px 0;text-align:center}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}td.nw,th.nw{white-space:nowrap;overflow-wrap:normal}.pill.on,.pill.on:hover{background:var(--card);color:var(--ink);border-color:var(--ink)}.bar{height:8px;background:var(--acc);border-radius:4px}.empty{color:var(--mute);padding:30px 0;text-align:center}
 .note{display:flex;gap:10px;align-items:baseline;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 14px;margin:0 0 12px}.note.good{border-left-color:var(--good)}.note.warn{border-left-color:var(--warn)}.note.bad{border-left-color:var(--bad)}.note>span{flex:1}.note button.x{padding:0 8px;line-height:1.4}.note.float{position:fixed;top:max(64px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9;width:max-content;max-width:min(640px,92vw);box-shadow:0 8px 24px var(--shade)}.flag{border-left:3px solid var(--bad);padding-left:10px}.gap{border-left:3px solid var(--warn);padding-left:10px}.ok{border-left:3px solid var(--good);padding-left:10px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.stat b{display:block;font-size:22px}pre{white-space:pre-wrap;font-size:13px;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 12px}.stats .card{margin:0}.stat b{display:block;font-size:22px}pre{white-space:pre-wrap;font-size:13px;color:var(--mute)}
 .ph{margin:0 0 14px}.ph .row{flex-wrap:nowrap;align-items:baseline}.ph h1{margin:4px 0 0;min-width:0}.ph p{margin:4px 0 0}.fit{white-space:nowrap}.step h2{display:flex;gap:10px;align-items:center;margin:0 0 10px;scroll-margin-top:72px}.step .n{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;border-radius:99px;background:var(--chip);color:var(--ink);font-size:13px;font-weight:600}.step.now .n{background:var(--acc);color:var(--on-acc)}.step.done .n{background:none;border:1px solid var(--good);color:var(--good)}.step.later>h2{color:var(--mute)}.gaps{margin:0;padding-left:18px}details.card>pre{font:inherit;font-size:14px;color:var(--ink);max-width:72ch}
-.rewrites{padding-left:18px}.rewrites li{margin:0 0 10px}.rush .sub{margin-top:16px}.rush details{margin-top:12px}.rush h3{margin:0 0 6px}.rush .docs>div{display:grid;grid-template-columns:110px 1fr auto;gap:2px 12px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}.rush .answers>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start;margin:10px 0}.rush .answers button{margin:0}
+.rewrites{padding-left:18px}.rewrites li{margin:0 0 10px}.rush .sub{margin-top:16px}.rush details{margin-top:12px}.rush h3{margin:0 0 6px}.rush .answers>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:start;margin:10px 0}.rush .answers button{margin:0}
 textarea.letter{min-height:260px;max-width:72ch;display:block;margin-top:6px}.rush label.m{display:block}.rush .acts label.m{display:inline}
 .rush-bar{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-top:12px;bottom:8px;box-shadow:0 -8px 24px var(--shade)}
-.rush-bar .sp{flex:1}kbd{font:12px ui-monospace,Menlo,monospace;color:inherit;margin-left:8px;border:1px solid currentColor;border-bottom-width:2px;border-radius:4px;padding:0 4px;opacity:.75}
-html:has(.rush-bar){scroll-padding-bottom:112px}.nokeys kbd{display:none}
+.rush-bar .sp{flex:1}kbd{font:12px ui-monospace,Menlo,monospace;color:inherit;border:1px solid currentColor;border-bottom-width:2px;border-radius:4px;padding:0 4px;opacity:.75}
+html:has(.rush-bar){scroll-padding-bottom:112px}
 .queue{list-style:none;margin:0;padding:0}.queue li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.queue li:last-child{border-bottom:0}
 .queue li>a{flex:1 1 280px;min-width:0;text-decoration:none;color:var(--ink)}.queue li>a .t{display:block;overflow-wrap:anywhere}.queue li>a:hover .t{text-decoration:underline}.queue .fit{margin-left:0}
-.chip.ps{background:none;border:1px solid var(--line);white-space:nowrap}.chip.ps.ready{border-color:var(--good);color:var(--good)}.chip.ps.ask,.chip.ps.stale,.chip.due{border-color:var(--warn);color:var(--warn)}
-.chip.due{background:none;border:1px solid var(--warn);margin-left:6px}button.quiet{background:none;border-color:transparent;color:var(--acc)}button.quiet:hover{border-color:var(--line)}
+.chip.ps{white-space:nowrap}.chip.ps.ready{color:var(--good)}.chip.ps.ask,.chip.ps.stale,.chip.due{color:var(--warn)}
+.chip.due{margin-left:6px;white-space:nowrap}button.quiet{background:none;border-color:transparent;color:var(--acc);padding-left:8px;padding-right:8px}button.quiet:hover,a.btn.quiet:hover{text-decoration:underline}a.btn.quiet{border-color:transparent;color:var(--acc);padding-left:8px;padding-right:8px}a.btn.quiet:hover{background:none}
 details.step>summary{list-style:none;margin:0}details.step>summary::-webkit-details-marker{display:none}details.step>summary h2{margin:0;flex-wrap:wrap}details.step[open]>summary h2{margin-bottom:10px}
 details.step>summary h2::after{content:"▸";color:var(--mute);margin-left:auto}details.step[open]>summary h2::after{content:"▾"}.step h2 .sum,.step h2 .st{font-weight:400}
 .lead{margin:12px 0 4px}.lead p{margin:0 0 8px;max-width:72ch}.lead .hl{font-size:17px;font-weight:600}.rush .letter-read>p,.rush details>p,.rewrites li{max-width:72ch}
@@ -88,14 +99,14 @@ details.card:not(.step)>summary h2{display:inline;margin:0;font-size:16px}.due .
  table.apps td[data-l]:not(:first-child)::before{content:attr(data-l);display:block;color:var(--mute);font-size:12px}table.apps .nrow td{padding:8px}.due .drop,.step .note{flex-wrap:wrap}.step .note>span{flex:1 1 100%}.due .drop [data-res]{max-width:none;justify-content:flex-start;flex:1 1 100%;min-width:0;flex-wrap:wrap}}
 @media (min-width:901px){nav .in{flex-wrap:nowrap}nav .tabs{flex-wrap:nowrap}nav a{padding:6px 8px}nav a.on{font-weight:600}}
 nav .brk{display:none}@media (max-width:900px){html{scroll-padding-top:12px}nav{position:static}nav .in{flex-wrap:wrap;row-gap:4px}nav .brk{display:block;order:2;flex-basis:100%;height:0}nav .tabs{display:contents}nav .tabs a{order:3}nav .quiet{order:3;margin-left:auto;flex:none;white-space:nowrap}nav a,nav b,nav span{white-space:nowrap}.bar-sticky{top:0!important}}
-@media (max-width:900px){.note.float{top:auto;bottom:96px}}@media (max-width:520px){nav .wide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}nav a{padding:6px 8px}.views .pill{padding:6px 9px}.lanes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 85%,transparent);mask-image:linear-gradient(to right,#000 85%,transparent)}.lanes .pill{white-space:nowrap}.rr{padding:12px 14px}dl{grid-template-columns:1fr}dt{margin-top:6px}.rush-bar .keys,kbd{display:none}input,select,textarea{font-size:16px}.rush .docs>div{grid-template-columns:1fr auto}.rush .docs>div .m{grid-column:1/-1}.stats{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.note.float{top:auto;bottom:96px}}@media (max-width:520px){nav .wide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}nav a{padding:6px 8px}.views .pill{padding:6px 9px}.lanes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 85%,transparent);mask-image:linear-gradient(to right,#000 85%,transparent)}.lanes .pill{white-space:nowrap}.rr{padding:12px 14px}dl{grid-template-columns:1fr}dt{margin-top:6px}.keyfold{display:none}input,select,textarea{font-size:16px}.stats{grid-template-columns:1fr 1fr}}
 .q-item>p.m{margin:4px 0}.q-item .row{flex-wrap:wrap}input.short{width:100%;max-width:22rem}.q-item .res{margin-top:6px}.q-item>input,.q-item>textarea{margin:4px 0}
 .alist{border-top:1px solid var(--line);margin:0 0 8px}.arow{display:grid;grid-template-columns:minmax(8rem,13rem) 1fr auto;gap:2px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
 .arow>.t{font-size:15px}.arow .aval{min-width:0;overflow-wrap:anywhere}.arow .sc{display:block}.arow>.said,.arow>.aedit{grid-column:1/-1}.arow>.said:empty,.fact>.said:empty{display:none}
-.fbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 12px}.fbar input{flex:1 1 200px;max-width:24rem}.fbar .views{margin:0}button.pill{border:0}
+.fbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 12px}.fbar input{flex:1 1 200px;max-width:24rem}.fbar .views{margin:0}button.pill{border-color:transparent}
 .fact .ft{display:flex;gap:8px;align-items:baseline}.fact .fx{flex:1;min-width:0;overflow-wrap:anywhere}.fact.head .fx{font-weight:600}#facts .fact .meta,#held .fact .meta{margin:2px 0 0}
 .fact .fa{flex:none;display:flex;gap:2px}.fact .fa button{padding:2px 8px}.fgroup .fact:not(.head){padding-left:16px}.fgroup .fact.head:not(:only-child){border-bottom:0}
-button.quiet.d{border-color:transparent;color:var(--bad)}.fact .fa button.quiet.d{color:var(--mute)}.fact:hover .fa button.quiet.d,.fact .fa button.quiet.d:focus-visible{color:var(--bad)}button.fold{font-size:13px;padding:2px 8px;margin:0 0 4px 8px}.fedit{margin:6px 0}.fedit label{display:block;margin:6px 0 2px}#held .fact{border-bottom:0}
+button.quiet.d{border-color:transparent;color:var(--mute)}button.quiet.d:hover,button.quiet.d:focus-visible{color:var(--bad)}button.fold{font-size:13px;padding:2px 8px;margin:0 0 4px 8px}.fedit{margin:6px 0}.fedit label{display:block;margin:6px 0 2px}#held .fact{border-bottom:0}
 @media (max-width:520px){.arow{grid-template-columns:1fr auto}.arow .aval{grid-column:1/-1;grid-row:2}.fact .ft{flex-wrap:wrap}.fact .fx{flex-basis:100%}.fact .fa{margin:2px 0 0 auto}.fgroup .fact:not(.head){padding-left:10px}}
 .kinds{border-top:1px solid var(--line);margin-top:12px}.kind{padding:10px 0;border-bottom:1px solid var(--line)}.kind:last-child{border-bottom:0}.kind.flash{box-shadow:inset 3px 0 0 var(--good);padding-left:12px}
 .krow{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}.krow h3{margin:0;font-size:15px;flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}.krow h3:focus{outline:none}.krow select{width:10.5rem}
@@ -103,7 +114,7 @@ button.quiet.d{border-color:transparent;color:var(--bad)}.fact .fa button.quiet.
 .opts input[type=checkbox],.opts input[type=radio]{width:24px;height:24px;margin:0;flex:none;accent-color:var(--acc)}.card .opts label{align-items:flex-start;line-height:24px}.kind>.said{margin:6px 0 0}.kind>.said:empty{display:none}.ledit{margin:10px 0 4px;padding:12px 0 0;border-top:1px dashed var(--line)}
 details.addkind{margin:10px 0 4px}details.addkind[open]{border:1px solid var(--line);border-radius:10px;padding:10px 12px}details.addkind>summary{color:var(--acc);font-weight:600;margin:0}details.addkind[open]>summary{margin-bottom:10px}
 input.num{width:6.5rem}input.mid{max-width:28rem}.q input[type=text]{max-width:36rem}.q input.short{max-width:14rem}[data-pc].bad{color:var(--bad);font-weight:600}
-ul.tags{list-style:none;padding:0;margin:6px 0 8px;display:flex;flex-wrap:wrap;gap:6px}ul.tags li{display:inline-flex;align-items:center;gap:2px;background:var(--chip);border-radius:99px;padding:2px 2px 2px 10px;font-size:14px}
+ul.tags{list-style:none;padding:0;margin:6px 0 8px;display:flex;flex-wrap:wrap;gap:6px}ul.tags li{display:inline-flex;align-items:center;gap:2px;background:var(--chip);border-radius:4px;padding:2px 2px 2px 8px;font-size:14px}
 ul.tags button.x{background:none;border:0;padding:0 6px;min-width:24px;min-height:24px;color:var(--mute);border-radius:99px;line-height:1}ul.tags button.x:hover{color:var(--bad);background:var(--card)}
 .tagadd{display:flex;gap:8px;max-width:28rem}.tagadd input{flex:1;min-width:0}
 ul.reasons{list-style:none;padding:0;margin:0 0 8px}ul.reasons li{display:grid;grid-template-columns:minmax(0,1fr) 4.5rem 6rem minmax(9rem,15rem);gap:4px 12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
@@ -120,18 +131,27 @@ table.funnel th[scope=row]{color:var(--ink);font-weight:600}table.funnel tr:firs
 """
 
 JS = """
-function say(text,tone,undo,keep){const d=document.createElement('div');d.className='note float '+(tone||'good');d.setAttribute('role',tone==='bad'?'alert':'status');
- const s=document.createElement('span');s.textContent=text;d.append(s);if(undo)d.append(undo);
- const x=document.createElement('button');x.className='x';x.setAttribute('aria-label','Close');x.textContent='×';x.onclick=()=>d.remove();d.append(x);
- document.querySelectorAll('.note.float').forEach(o=>o.remove());document.body.append(d);if(tone!=='bad'&&!keep)setTimeout(()=>d.remove(),6000);return d}
+function say(text,tone,undo,keep,onclose){   // one note at a time: it stays until the next action replaces it, or its ×
+ const d=document.createElement('div');d.className='note float '+(tone||'good');d.setAttribute('role',tone==='bad'?'alert':'status');
+ const s=document.createElement('span');s.textContent=text+' ';d.append(s);[].concat(undo||[]).forEach(u=>s.append(u,' '));
+ const x=document.createElement('button');x.className='x';x.setAttribute('aria-label','Close');x.textContent='×';x.onclick=()=>{d.remove();if(onclose)onclose()};d.append(x);
+ document.querySelectorAll('.note.float').forEach(o=>o.remove());document.body.append(d);return d}
+function leaveRow(row,text,undo,more){   // a Radar row leaves the list; one note says what happened, with Undo
+ const all=[...document.querySelectorAll('.rr[data-row]')],i=all.indexOf(row);
+ const near=all.slice(i+1).concat(all.slice(0,i).reverse()).find(r=>!r.hidden&&r!==row);
+ row.hidden=true;let d=null;const els=(more||[]).slice();
+ if(undo){const u=document.createElement('button');u.textContent='Undo';u.setAttribute('aria-label','Undo: '+text);
+  u.onclick=async()=>{u.disabled=true;if(await undo()){row.hidden=false;row.querySelectorAll('[disabled]').forEach(x=>x.disabled=false);if(d)d.remove();
+   const f=row.querySelector('h3 a');if(f)f.focus()}else u.disabled=false};els.unshift(u)}
+ d=say(text,'good',els,true);const f=near&&near.querySelector('h3 a');if(f)f.focus({preventScroll:false});return d}
 function said(el,text){let t=el.parentNode.querySelector('.said');if(!t){t=document.createElement('span');t.className='m said';t.setAttribute('role','status');el.after(t)}
  t.textContent=text;clearTimeout(t._t);t._t=setTimeout(()=>t.textContent='',5000)}
 async function post(u,b){let r;try{r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})})}
  catch(_){say('Job Radar is not running. Double-click setup.command in the Job Radar folder to open it again.','bad');return null}
  if(!r.ok){const t=await r.text();let m=t;try{m=JSON.parse(t).error||t}catch(_){}say(m,'bad');return null}return r.json()}
 function stored(k){try{const v=JSON.parse(sessionStorage.getItem(k)||'null');return Array.isArray(v)?v:v&&v.items?v:v?[v]:[]}catch(_){return []}}
-function flash(text,undo,who){   // a note for the next page; the notes with Undo still on this page come along, so each marked role keeps its Undo
- const k=stored('kept'),here=location.pathname+location.search,l=(k.path===here?k.items:[]).concat([{text,undo,who}]).slice(-4);
+function flash(text,undo,who){   // a note for the next page, with its Undo
+ const l=[{text,undo,who}];   // one note at most: the newest
  try{sessionStorage.setItem('flash',JSON.stringify(l))}catch(_){}}
 const UNDO={save:'unsave',dismiss:'restore',applied:'unapply',unapply:'applied',unsave:'save'};
 const DONE={save:'saved. It is in To apply.',dismiss:'marked not interested. It is under Not interested on the Radar.',
@@ -171,6 +191,7 @@ async function fb(id,action,el,reason){reason=reason||'';const row=el.closest('[
  if(action==='restore'&&['dismissed','filtered'].includes(r.was.status))undo=async()=>{const u=await post('/api/feedback',{id,action:'unrestore',was:r.was});if(u)moved(row,r.was.status,r.status,-1);return u};
  else if(UNDO[action])undo=async()=>{const u=await post('/api/feedback',{id,action:UNDO[action]});if(u)moved(row,r.was.status,r.status,-1);return u};
  const co=c&&c.dataset.company,more=action==='restore'?[link('Open it','/job/'+id)]:action==='dismiss'&&reason==='company'&&co?[avoidBtn(id,co)]:[];
+ if(row.classList.contains('rr')){leaveRow(row,w(done),undo,more);return}
  result(row,w(done),undo,more)}
 function avoidBtn(id,co){const b=document.createElement('button');b.className='quiet';b.textContent='Also avoid '+co;
  b.setAttribute('aria-label','Also avoid '+co+' from now on: its roles never reach your Radar');b.onclick=()=>avoidCo(id,b,co);return b}
@@ -178,18 +199,19 @@ async function avoidCo(id,el,co){   // the company on your avoid list; its other
  el.disabled=true;const r=await post('/api/feedback',{id,action:'avoid'});if(!r){el.disabled=false;return}
  const n=(r.ids||[]).length,others=[];
  (r.ids||[]).forEach(x=>{const o=document.querySelector('[data-row][data-id="'+x+'"]');if(!o||o.classList.contains('gone'))return;
-  others.push([o,o.innerHTML,o.className]);moved(o,(r.undo.was||{})[x]||'scored','filtered',1);result(o,'“'+nm(o)+'” dropped: '+co+' is on your avoid list.')});
+  others.push([o,o.innerHTML,o.className]);moved(o,(r.undo.was||{})[x]||'scored','filtered',1);if(o.classList.contains('rr'))o.hidden=true;else result(o,'“'+nm(o)+'” dropped: '+co+' is on your avoid list.')});
  const text=co+' is on your avoid list from now on'+(n?', and its '+n+' other open role'+(n===1?' was':'s were')+' dropped':'')+'. ';
  const box=document.createElement('span');box.setAttribute('role','status');box.append(text,link('Change it under Search, Where and level','/search#avoid'),' ');
  const u=document.createElement('button');u.textContent='Undo';u.setAttribute('aria-label','Undo: '+text);
  u.onclick=async()=>{u.disabled=true;if(!await post('/api/feedback',{id,action:'unavoid',undo:r.undo})){u.disabled=false;return}
-  others.forEach(([o,h,k])=>{o.innerHTML=h;o.className=k;moved(o,(r.undo.was||{})[o.dataset.id]||'scored','filtered',-1)});
+  others.forEach(([o,h,k])=>{o.innerHTML=h;o.className=k;o.hidden=false;moved(o,(r.undo.was||{})[o.dataset.id]||'scored','filtered',-1)});
   const again=el.closest('[data-row]')?avoidBtn(id,co):el;el.disabled=false;box.replaceWith(again);again.focus();
   };
  box.append(u);el.replaceWith(box);const res=box.closest('.res');if(res){box.className='also';res.append(box)}u.focus()}   // its own line, below the row's own Undo
-document.addEventListener('click',ev=>{const a=ev.target.closest('.filters a.pill,a.keepview');if(!a)return;   // the Radar's filter is remembered for the next visit
- const u=new URL(a.href,location.href),k=new URLSearchParams();['lane','far'].forEach(x=>{const v=u.searchParams.get(x);if(v)k.set(x,v)});
- document.cookie='radarview_'+location.port+'='+encodeURIComponent(k.toString())+';path=/;max-age=31536000;samesite=strict'});
+function keepView(href){const u=new URL(href,location.href),k=new URLSearchParams();['lane','far'].forEach(x=>{const v=u.searchParams.get(x);if(v)k.set(x,v)});
+ document.cookie='radarview_'+location.port+'='+encodeURIComponent(k.toString())+';path=/;max-age=31536000;samesite=strict'}
+document.addEventListener('click',ev=>{const a=ev.target.closest('.filters a.pill,a.keepview');if(a)keepView(a.href)});   // the Radar's filter is remembered for the next visit
+function farGo(x){const h=x.dataset.href;keepView(h);location.href=h}
 document.addEventListener('click',ev=>{document.querySelectorAll('details.menu[open]').forEach(d=>{if(!d.contains(ev.target))d.open=false})});
 document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const d=document.querySelector('details.menu[open]');if(d){d.open=false;d.querySelector('summary').focus()}});
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.classList||!d.classList.contains('menu'))return;   // the reasons open upwards when there is no room below
@@ -207,7 +229,7 @@ function queueMarks(){const q=document.querySelector('.queue');if(!q)return;let 
  const li=at&&q.querySelector('[data-id="'+at+'"]'),r=document.getElementById('resume');
  if(li&&li!==q.firstElementChild&&r){r.hidden=false;r.append('or ',link('continue with '+nm(li),'/rush?at='+encodeURIComponent(at)))}}
 function keysOn(){try{return localStorage.getItem('keys')!=='off'}catch(_){return true}}
-function keysShow(on){const b=document.querySelector('button#keys');if(b){b.setAttribute('aria-pressed',on);b.textContent='Keyboard shortcuts: '+(on?'on':'off')}document.documentElement.classList.toggle('nokeys',!on)}
+function keysShow(on){const b=document.getElementById('keys');if(b)b.checked=on;document.documentElement.classList.toggle('nokeys',!on)}
 function keysToggle(){const on=!keysOn();try{localStorage.setItem('keys',on?'on':'off')}catch(_){}keysShow(on)}
 function pkKey(sec){const c=sec&&sec.querySelector('[data-pk]');return c?'pk:'+c.dataset.pk:''}
 function pkGet(k){try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(_){return {}}}
@@ -216,7 +238,11 @@ function pkShow(sec){const k=pkKey(sec);if(!k)return;const v=pkGet(k),need=[...s
  sec.classList.remove('now');sec.classList.add('done');const h=sec.querySelector('h2'),n=h&&h.querySelector('.n');if(n)n.textContent='✓';
  if(h&&!h.querySelector('.st')){const s=document.createElement('span');s.className='m st';s.textContent=' (checked)';h.append(s)}
  const c=sec.querySelector('.check');if(c)c.innerHTML='<span class=m>You checked this packet. A rebuild asks you again.</span>';
- const s3=document.getElementById('s3');if(s3&&!s3.classList.contains('later'))s3.classList.add('now')}
+ const s3=document.getElementById('s3');if(s3&&!s3.classList.contains('later'))s3.classList.add('now');barFill()}
+function barFill(){   // one filled button: Looks right until the packet is checked, then I applied; the letter's Save while it is changed
+ const d=[...document.querySelectorAll('textarea.letter')].some(t=>t.value.trim()!==t.defaultValue.trim()),s2=document.getElementById('s2'),ok=!!(s2&&s2.classList.contains('done'));
+ document.querySelectorAll('.check button').forEach(b=>b.classList.toggle('p',!d));
+ document.querySelectorAll('.rush-bar [data-primary="1"]').forEach(a=>a.classList.toggle('p',ok&&!d))}
 function looksRight(b){const sec=b.closest('.step'),k=pkKey(sec),v=pkGet(k);v.ok=1;try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}pkShow(sec);
  const h=sec.querySelector('h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}   // the button is gone: focus stays on its step
 document.addEventListener('click',ev=>{const a=ev.target.closest('[data-pdf]');if(!a)return;const sec=a.closest('.step'),k=pkKey(sec);if(!k)return;
@@ -225,22 +251,16 @@ addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.step [data-
  const ra=document.querySelector('[data-at]');if(ra)try{sessionStorage.setItem('rushAt',ra.dataset.at)}catch(_){}});
 function editLetter(b,on){const box=b.closest('.letter-box'),t=box.querySelector('textarea'),r=box.querySelector('.letter-read');
  r.hidden=on;box.querySelector('.letter-edit').hidden=!on;if(on){t.focus();return}t.value=t.defaultValue;letterDirty(t);r.querySelector('button').focus()}
-function letterDirty(t){const d=t.value.trim()!==t.defaultValue.trim(),s=t.closest('.letter-edit').querySelector('[data-save]');if(s)s.classList.toggle('p',d);
- document.querySelectorAll('.rush-bar [data-primary="1"]').forEach(a=>a.classList.toggle('p',!d))}   // one filled button: the save, while the letter is changed
-function showFlash(){const l=stored('flash'),here=location.pathname+location.search;let kept=l.filter(f=>f.undo);
- const keep=()=>{try{sessionStorage.removeItem('flash');sessionStorage.setItem('kept',JSON.stringify({path:here,items:kept}))}catch(_){}};keep();
- const m=document.querySelector('main');let at=document.getElementById('job');
- l.forEach(f=>{const d=document.createElement('div');d.className='note good';d.setAttribute('role','status');const s=document.createElement('span');s.textContent=f.text+' ';d.append(s);
-  const gone=()=>{kept=kept.filter(x=>x!==f);keep();d.remove()};
-  if(f.undo){const b=document.createElement('button');b.textContent='Undo';b.setAttribute('aria-label','Undo: '+f.text);b.onclick=async()=>{b.disabled=true;const r=await post('/api/feedback',f.undo);
-   if(!r){b.disabled=false;return}kept=kept.filter(x=>x!==f);const w=f.who?'“'+f.who+'” is ':'',t=f.undo.action==='restore'?BACK[r.status]||BACK.scored:f.undo.action==='unrestore'?'back where it was.':DONE[f.undo.action]||'undone.';
-   try{sessionStorage.setItem('flash',JSON.stringify(kept.concat([{text:'Undone: '+w+t}])))}catch(_){}location.reload()};s.append(b)}
-  const x=document.createElement('button');x.className='x';x.setAttribute('aria-label','Close');x.textContent='×';x.onclick=gone;d.append(x);
-  m.insertBefore(d,at.nextSibling);at=d})}
+function letterDirty(t){const d=t.value.trim()!==t.defaultValue.trim(),s=t.closest('.letter-edit').querySelector('[data-save]');if(s)s.classList.toggle('p',d);barFill()}
+function showFlash(){const f=stored('flash').slice(-1)[0];try{sessionStorage.removeItem('flash')}catch(_){}if(!f)return;   // the note carried from the last page, as the one note on screen
+ let b=null;if(f.undo){b=document.createElement('button');b.textContent='Undo';b.setAttribute('aria-label','Undo: '+f.text);b.onclick=async()=>{b.disabled=true;const r=await post('/api/feedback',f.undo);
+  if(!r){b.disabled=false;return}const w=f.who?'“'+f.who+'” is ':'',t=f.undo.action==='restore'?BACK[r.status]||BACK.scored:f.undo.action==='unrestore'?'back where it was.':DONE[f.undo.action]||'undone.';
+  try{sessionStorage.setItem('flash',JSON.stringify([{text:'Undone: '+w+t}]))}catch(_){}location.reload()}}
+ say(f.text,'good',b,true)}
 addEventListener('DOMContentLoaded',()=>{const a=document.querySelector('nav a.on');if(a)a.scrollIntoView({inline:'center',block:'nearest'});
  let g=null;try{g=sessionStorage.getItem('goto');sessionStorage.removeItem('goto')}catch(_){}
- const t=document.getElementById(g||decodeURIComponent(location.hash.slice(1)));if(t){if(t.tagName==='DETAILS')t.open=true;if(g)t.scrollIntoView()}});
-addEventListener('hashchange',()=>{const t=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(t&&t.tagName==='DETAILS')t.open=true});
+ const t=document.getElementById(g||decodeURIComponent(location.hash.slice(1)));if(t){const d=t.closest('details');if(d)d.open=true;if(g)t.scrollIntoView()}});
+addEventListener('hashchange',()=>{const t=document.getElementById(decodeURIComponent(location.hash.slice(1))),d=t&&t.closest('details');if(d)d.open=true});
 async function cp(el){const t=el.dataset.c;try{await navigator.clipboard.writeText(t)}catch(_){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
  const w=el.querySelector('[data-label]')||el,o=w.textContent;el.style.minWidth=el.offsetWidth+'px';w.textContent='✓ Copied';setTimeout(()=>w.textContent=o,2000);
  const st=el.closest('.sub')&&el.closest('.sub').querySelector('.cpst');if(st)st.textContent='Copied '+(el.getAttribute('aria-label')||o).replace(/^Copy:? ?/,'')+'.'}
@@ -255,11 +275,12 @@ async function track(id,el){const c=el.closest('[data-job]'),b={id},t=c&&nm(c),w
  told(c,(el.value?'Follow-up on '+dmy(new Date(el.value+'T09:00')):'No follow-up reminder')+who+'.')}
 async function fu(id,days,el){const row=el.closest('[data-row]'),inp=document.getElementById('fu-'+id),old=inp?inp.value:'';el.disabled=true;
  if(!await post('/api/track',{id,follow_up_days:days})){el.disabled=false;return}
- const d=new Date(Date.now()+days*864e5),due=inp&&inp.parentNode.querySelector('.chip.due');if(inp)inp.value=inp.defaultValue=isoOf(d);if(due)due.remove();bump('due',-1);
+ const d=new Date(Date.now()+days*864e5),due=inp&&inp.parentNode.querySelector('.chip.due');if(inp)inp.value=inp.defaultValue=isoOf(d);if(due)due.remove();
+ document.querySelectorAll('[data-due="'+id+'"]').forEach(x=>x.remove());bump('due',-1);
  result(row,'Followed up. Next reminder on '+dmy(d)+'.',async()=>{const u=await post('/api/track',{id,follow_up_on:old});if(u){if(inp)inp.value=inp.defaultValue=old;bump('due',1)}return u})}
 const ENDED=['offer','rejected','no reply','withdrew'];
 function setStage(id,s,prev){const sel=document.getElementById('st-'+id);if(sel){sel.value=s;[...sel.options].forEach(o=>o.defaultSelected=o.value===s)}
- const tb=document.querySelector('tbody[data-job="'+id+'"]'),fin=ENDED.includes(s);if(!tb||fin===ENDED.includes(prev))return;
+ const tb=document.querySelector('tbody[data-job="'+id+'"]'),fin=ENDED.includes(s);if(tb)tb.querySelectorAll('.fuacts,.chip.due').forEach(x=>x.hidden=fin);document.querySelectorAll('[data-stage="'+id+'"]').forEach(x=>x.textContent=s);if(!tb||fin===ENDED.includes(prev))return;
  const to=document.getElementById(fin?'apps-done':'apps-open');if(!to)return;const from=tb.parentNode,back=tb._from;tb._from={parent:from,next:tb.nextSibling};
  if(back&&back.parent===to&&back.next&&back.next.parentNode===to)to.insertBefore(tb,back.next);else to.append(tb);   // Undo puts it back in its place
  bump('applied',fin?-1:1);bump('finished',fin?1:-1);
@@ -271,7 +292,7 @@ async function stage(id,s,el){const sel=document.getElementById('st-'+id)||el,de
  const moves=ENDED.includes(s)!==ENDED.includes(prev)&&document.getElementById('apps-open');
  const text=t+'stage '+s+'.'+(moves?(ENDED.includes(s)?' Moved to Finished; its follow-up date is kept.':' Back with the open applications.'):'');
  const undo=async()=>{const u=await post('/api/track',{id,stage:prev});if(u)setStage(id,prev,s);return u};
- const row=el.tagName==='BUTTON'&&el.closest('[data-row]');if(row){result(row,text,undo);return}
+ const row=el.tagName==='BUTTON'&&el.closest('[data-row]');if(row&&!moves){result(row,text,undo);return}
  const b=document.createElement('button');b.textContent='Undo';b.setAttribute('aria-label','Undo: '+text);
  b.onclick=async()=>{b.disabled=true;if(await undo()){say(t+'stage back to '+prev+'.','good');const x=document.getElementById('st-'+id);if(x&&x.offsetParent)x.focus()}else b.disabled=false};say(text,'good',b,true);
  if(moves)b.focus();else if(sel.tagName==='SELECT')sel.focus()}   // focus stays where you are: on the row, or on Undo when the row moved away
@@ -294,8 +315,8 @@ function dirty(){return [...document.querySelectorAll('main input,main textarea,
 async function watch(){if(watching)return;watching=true;
  const tick=async()=>{let s=null;try{s=await (await fetch('/api/status',{cache:'no-store'})).json()}catch(_){setTimeout(tick,3000);return}
   const box=document.getElementById('job'),pill=document.getElementById('runstate');
-  if(s&&s.html){lastKind=s.kind;box.innerHTML=s.html;if(pill)pill.innerHTML=s.pill;document.title=s.short+' · Job Radar';setTimeout(tick,1000);return}
-  watching=false;document.title=TITLE;if(pill&&s)pill.innerHTML=s.button||'';box.innerHTML=s&&s.done||'';
+  if(s&&s.html){if(s.kind==='search')document.querySelectorAll('.lastprob').forEach(x=>x.remove());lastKind=s.kind;const op=!!box.querySelector('details[open]');box.innerHTML=s.html;if(op){const d=box.querySelector('details');if(d)d.open=true};if(pill)pill.innerHTML=s.pill;document.title=s.short+' · Job Radar';setTimeout(tick,1000);return}
+  watching=false;document.title=TITLE;if(pill&&s)pill.innerHTML='noidle' in pill.dataset?'':s.button||'';box.innerHTML=s&&s.done||'';
   if(lastKind==='search'&&location.pathname==='/'){const b=document.createElement('button');b.textContent='Show them';b.onclick=()=>{location.href='/'};
    say('The search is done. Its new roles are ready.','good',b,true)}   // never reload under the reader: the list would move
   else if(lastKind==='search'&&!(s&&s.done))say('The search is done. Its new roles are on the Radar.','good');lastKind=''};   // a result note (or a failure) speaks for itself
@@ -329,13 +350,16 @@ document.addEventListener('keydown',ev=>{if(ev.key!=='Enter'||ev.isComposing)ret
  ev.preventDefault();const b=it.querySelector('button.p')||it.querySelector('button');if(b)b.click()});
 document.addEventListener('input',ev=>{const it=ev.target.closest&&ev.target.closest('.q-item,.aedit,[data-need],.arow');if(!it)return;
  it.querySelectorAll('.said').forEach(t=>{if(!t.querySelector('button'))t.textContent=''})});   // an error about the field goes once you type
+document.addEventListener('input',ev=>{const it=ev.target.closest&&ev.target.closest('.q-item');if(!it)return;   // Save answer fills once the answer changed
+ const sv=it.querySelector('[data-asave]'),f=it.querySelector('input[type=text],textarea'),c=it.querySelector('[name=every]');
+ if(sv&&f)sv.classList.toggle('p',f.value.trim()!==f.defaultValue.trim()||!!(c&&c.checked!==c.defaultChecked))});
 async function wsSave(b){   // an answer given in the role workspace: saved for every form that asks, then a row to copy like the others
  const row=b.closest('[data-need]'),x=row.querySelector('input'),t=x.value.trim(),lab=row.dataset.label;
  if(!t){x.focus();told(row,'Write the answer first.');return}
  b.disabled=true;const r=row.dataset.st?await post('/api/settings/standing',{[row.dataset.st]:t})
   :await post('/api/answer',{ids:row.dataset.ids.split(',').map(Number),text:t,every:row.dataset.every==='1'});b.disabled=false;if(!r)return;
  const d=document.createElement('div'),sp=document.createElement('span'),bb=document.createElement('b');bb.textContent=lab;sp.append(bb,document.createElement('br'),t);
- const c=document.createElement('button');c.dataset.c=t;c.setAttribute('aria-label','Copy: '+lab);c.onclick=()=>cp(c);const l=document.createElement('span');l.dataset.label='';l.textContent='Copy';c.append(l);d.append(sp,c);
+ const c=document.createElement('button');c.className='quiet';c.dataset.c=t;c.setAttribute('aria-label','Copy: '+lab);c.onclick=()=>cp(c);const l=document.createElement('span');l.dataset.label='';l.textContent='Copy';c.append(l);d.append(sp,c);
  const sub=row.closest('.sub'),st=sub&&sub.querySelector('.cpst');
  if(row.dataset.st){const box=sub&&sub.querySelector('.answers');if(box)box.append(d);row.remove();const u=sub&&sub.querySelector('details.unset');
   if(u&&!u.querySelector('[data-need]'))u.remove();else if(u)u.querySelector('summary').textContent='Answers most forms ask, not set yet ('+u.querySelectorAll('[data-need]').length+')'}
@@ -348,8 +372,11 @@ function ansEdit(b){   // a saved answer changed in place: the field keeps its n
  if(row.dataset.eg){const h=document.createElement('p');h.className='m';h.textContent='For example: '+row.dataset.eg;x.setAttribute('aria-describedby',(h.id='eg-'+(row.dataset.key||'x')));ed.append(h)}
  let ev=null;if(q){const pp=document.createElement('p');pp.className='m';const l=document.createElement('label');ev=document.createElement('input');ev.type='checkbox';ev.name='every';
   ev.defaultChecked=row.dataset.every==='1';l.append(ev,' Use this for every application');pp.append(l);ed.append(pp)}
- const a=document.createElement('div');a.className='acts';const sv=document.createElement('button');sv.className='p';sv.textContent='Save';sv.setAttribute('aria-label','Save: '+lab);
+ const a=document.createElement('div');a.className='acts';const sv=document.createElement('button');sv.textContent='Save';sv.setAttribute('aria-label','Save: '+lab);
  const cn=document.createElement('button');cn.className='quiet';cn.textContent='Cancel';cn.onclick=()=>{ed.remove();b.hidden=false;b.focus()};a.append(sv,cn);
+ ed.addEventListener('input',()=>sv.classList.toggle('p',x.value!==x.defaultValue||!!(ev&&ev.checked!==ev.defaultChecked)));   // Save fills once something changed
+ ed.addEventListener('change',()=>sv.classList.toggle('p',x.value!==x.defaultValue||!!(ev&&ev.checked!==ev.defaultChecked)));
+ ed.addEventListener('keydown',k=>{if(k.key==='Escape'){k.preventDefault();cn.click()}});   // Esc cancels, back on Edit
  if(q&&v&&!row.dataset.fact){const kf=document.createElement('button');kf.className='quiet';kf.textContent='Add to your facts';kf.title='Letters may then cite it; it is never printed on the résumé.';
   kf.onclick=async()=>{kf.disabled=true;if(await post('/api/answer/fact',{id:+row.dataset.ids.split(',')[0]})){row.dataset.fact=1;kf.textContent='In your facts: letters may cite it'}else kf.disabled=false};a.append(kf)}
  ed.append(a);b.hidden=true;row.append(ed);x.focus();x.setSelectionRange(x.value.length,x.value.length);
@@ -386,6 +413,7 @@ function phrasesOf(t){return t.value.split(',').map(s=>s.trim()).filter(Boolean)
 function laneLive(ed){const p=ed.querySelector('[name=p]'),pc=ed.querySelector('[data-pc]');if(p&&pc){const n=phrasesOf(p).length;pc.textContent=n+' of 12'+(n>12?': remove '+(n-12):'');pc.classList.toggle('bad',n>12)}
  const w=ed.querySelector('[name=w]'),ws=ed.querySelector('[data-wsay]');if(w&&ws){const v=w.value.trim(),n=+v,ok=v!==''&&w.checkValidity();
   ws.textContent=ok?'At '+n+': '+{every:'every search',extra:'extra search',off:'not searched'}[laneStateOf(n,true)]+'.':''}
+ const add=ed.querySelector('[data-ladd]');if(add)add.classList.toggle('p',[...ed.querySelectorAll('input[type=text],textarea')].some(x=>x.value.trim()));
  const row=ed.closest('.kind');if(row){const ch=[...ed.querySelectorAll('input,textarea')].some(x=>x.value!==x.defaultValue),sv=ed.querySelector('[data-lsave]');
   sv.classList.toggle('p',ch);ed.querySelector('.lsaved').textContent=ch?'Not saved yet':''}}
 document.addEventListener('input',ev=>{const ed=ev.target.closest&&ev.target.closest('.ledit,#add');if(!ed)return;laneLive(ed);
@@ -417,6 +445,7 @@ async function newLane(el){const box=el.closest('details'),f=n=>box.querySelecto
  row.classList.add('flash');setTimeout(()=>row.classList.remove('flash'),4000);if(typeof paidHint==='function')paidHint();
  laneSay(row,'Added. It is '+LANE_SAY[s]+'. It cannot be deleted, only switched off.');row.querySelector('h3').focus();
  if(location.hash==='#add')history.replaceState(null,'',location.pathname+location.search)}
+document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const ed=ev.target.closest&&ev.target.closest('.ledit');if(ed&&!ed.hidden){ev.preventDefault();laneEdit(ed,false)}});   // Esc closes the editor, back on Edit
 addEventListener('hashchange',()=>{if(location.hash==='#add'){const d=document.getElementById('add');if(d){d.open=true;d.scrollIntoView({block:'start'});document.getElementById('nn').focus()}}});
 addEventListener('beforeunload',ev=>{if(['/applied','/search','/profile'].includes(location.pathname)&&!(typeof leaving!=='undefined'&&leaving)&&dirty())ev.preventDefault()});
 """
@@ -439,7 +468,11 @@ def nav_counts():
         due = con.execute(f"SELECT COUNT(*) FROM jobs WHERE status='applied' AND follow_up_at IS NOT NULL AND follow_up_at <= ? "
                           f"AND COALESCE(stage,'applied') NOT IN ({ended})", (time.time(), *ENDED)).fetchone()[0]
         qs = len({packet.field_key(r["field"]) for r in packet.open_questions(con)})      # one per field, however many forms ask it
-        return {"saved": st.get("saved", 0), "applied": active, "due": due, "questions": qs}
+        try:
+            held = sum(1 for _, why in facts.gated(facts.load())["held"] if why == "marked to confirm")
+        except Exception:
+            held = 0
+        return {"saved": st.get("saved", 0), "applied": active, "due": due, "questions": qs, "held": held}
     except Exception:
         return {}
     finally:
@@ -447,7 +480,7 @@ def nav_counts():
 
 
 def tab_label(u, t, c):
-    """A tab's words, with what waits there: "To apply 15", "Applied 13 · 2 due", "Profile · 9 questions"."""
+    """A tab's words, with what waits there: "To apply 15", "Applied 13 · 2 due", "Profile · 9 to answer · 2 to confirm"."""
     if not c:
         return t
     if u == "/rush":
@@ -455,19 +488,22 @@ def tab_label(u, t, c):
     if u == "/applied":
         return (f"{t} <span class=n data-count=applied>{c.get('applied', 0)}</span>"
                 f"<span data-hide0{' hidden' if not c.get('due') else ''}> · <span class=n data-count=due>{c.get('due', 0)}</span> due</span>")
-    if u == "/profile" and c.get("questions"):
-        q = c["questions"]
-        return f"{t}<span class=wide> ·</span> <span class=n data-count=questions>{q}</span><span class=wide> to answer</span>"
+    if u == "/profile" and (c.get("questions") or c.get("held")):
+        q, h = c.get("questions", 0), c.get("held", 0)
+        return (t + (f"<span class=wide> ·</span> <span class=n data-count=questions>{q}</span><span class=wide> to answer</span>" if q else "")
+                + (f"<span data-hide0> · <span class=n data-count=held>{h}</span><span class=wide> to confirm</span></span>" if h else ""))
     return t
 
 
-def page(title, body, on="", ready=True):
-    """Every tab, the same app. ready=False: no profile yet, so the only way on is Settings (where setup starts)."""
+def page(title, body, on="", ready=True, skip=""):
+    """Every tab, the same app. ready=False: no profile yet, so the only way on is Settings (where setup starts).
+    skip: (id, words) of a link past the navigation, for keyboards."""
     c = nav_counts() if ready else {}
     tab = lambda u, t, label: f'<a href="{u}"' + (' class=on aria-current=page' if u == on else '') + f'>{label}</a>'
     nav = ("<span class=tabs>" + "".join(tab(u, t, tab_label(u, t, c)) for u, t in TABS) + "</span>") if ready else ""
     quiet = "<span class=quiet>" + "".join(tab(u, t, t) for u, t in (QUIET if ready else QUIET[1:])) + "</span>"
-    run = "<span class=sp style='flex:1'></span>" + (f"<span id=runstate>{run_state()}</span>" if ready else "")
+    idle = on not in ("/", "/search")          # those two pages carry Search now in their own head, beside its cost
+    run = "<span class=sp style='flex:1'></span>" + (f"<span id=runstate{'' if idle else ' data-noidle'}>{run_state(idle)}</span>" if ready else "")
     name = profile._active.name if ready and profile._active is not None else ""
     try:                                  # the profile's name on screen only where there is more than one to tell apart
         who = (name if len(profile.names()) > 1 else "") if ready else "set up"
@@ -477,19 +513,20 @@ def page(title, body, on="", ready=True):
     body = body.replace("<table", "<div class=tw><table").replace("</table>", "</table></div>")   # wide tables scroll, not the page
     who_title = f" title='Profile: {e(name)}'" if name else ""     # outside the f-string below: Python 3.11 cannot nest them
     who_tag = f"<span class=m style='margin-right:10px'>{e(who)}</span>" if who else ""
+    skip_link = f"<a class=skip href='#{skip[0]}'>{e(skip[1])}</a>" if skip else ""
     return (f"<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{e(title)} · Job Radar</title><style>{CSS}{setup.SETUP_CSS}</style></head>"
-            f"<body><nav aria-label='Job Radar'><div class=in><b{who_title}>Job Radar</b>{who_tag}{nav}{run}<span class=brk></span>{quiet}</div></nav>"
+            f"<body>{skip_link}<nav aria-label='Job Radar'><div class=in><b{who_title}>Job Radar</b>{who_tag}{nav}{run}<span class=brk></span>{quiet}</div></nav>"
             f"<main><div id=job>{job_html() or done_html()}</div>{note}{body}</main>"
             f"<script>{JS}</script><script>showFlash();if(document.querySelector('#job .job'))watch();setInterval(peek,5000);addEventListener('visibilitychange',peek)</script></body></html>")
 
 
-def run_state():
-    """The header's right end: what is running and how long is left, only while something runs.
-    Starting a search is on the Radar and the Search tab, beside what it costs."""
+def run_state(idle=True):
+    """The header's right end: what is running and how long is left while something runs; else "Search now"
+    (idle=False: the page shows Search now itself, beside what it costs)."""
     j = job_status()
     if not j:
-        return ""
+        return "<button onclick='runNow(this)'>Search now</button>" if idle else ""
     el, est = int(j["elapsed"]), max(5, int(j["est"]))
     verb = {"search": "Searching", "packet": "Building packet", "facts": "Building facts"}.get(j["kind"], "Working")
     return f"<a class=pill href='#job' title='See the progress'>{verb} · {time_left(el, est).removeprefix('about ')}</a>"
@@ -622,7 +659,8 @@ def not_found():
 
 
 def banner(on=""):
-    """What needs you, on every tab: a failed or missing search, follow-ups due, facts waiting for your OK."""
+    """What needs you about the search, on every tab: a failed, missing or missed search. Follow-ups due and facts
+    waiting for your OK are counted on their tabs instead."""
     if (STATE.get("ctx") or {}).get("con") is None or not profile.active().db_path.exists():
         return ""
     con = db.reader()
@@ -632,7 +670,7 @@ def banner(on=""):
         con.close()
 
 
-def missed_daily(con, now):
+def missed_daily(con, now, here="at the top right"):
     """The daily search was due (over 90 minutes ago) and no search started since: say so on every tab."""
     import sys
     if sys.platform != "darwin" or setup.PREVIEW:
@@ -655,42 +693,78 @@ def missed_daily(con, now):
     where = profile.shielded()
     why = (profile.shielded_message(where) if where else
            "The computer may have been off at that time (if it was asleep, macOS runs it when it wakes).")
-    return (f"The daily search due {due:%a %d %b %H:%M} did not run. {e(why)} Press “Search now” on the Radar, "
+    return (f"The daily search due {due:%a %d %b %H:%M} did not run. {e(why)} Press “Search now” {here}, "
             "or change the time under <a href='/search#search'>Search</a>.")
 
 
+KEYS_LINK = "<a href='/settings#keys'>Settings, Keys</a>"
+FREE_STILL = " The free job boards were still searched."
+
+
+def problem_words(err):
+    """One search problem as a sentence that says what to do (html). Known problems get their fix; others their
+    first 120 characters, without the JSON a service sent."""
+    t = " ".join(str(err or "").split())
+    low = t.lower()
+    treg = low.startswith("treg") or " treg " in f" {low} "
+    if treg and ("402" in low or "insufficient_balance" in low or "balance" in low):
+        return ("The paid search (Treg) stopped: its balance is too low. Add funds at "
+                "<a href='https://treg.to/app#billing' target=_blank rel=noopener>treg.to/app#billing</a> or change the Treg token in "
+                + KEYS_LINK + "." + FREE_STILL)
+    if "treg_token" in low and ("no treg_token" in low or "not set" in low):
+        return "The paid search (Treg) has no token. Add it in " + KEYS_LINK + "." + FREE_STILL
+    if treg and re.search(r"http 40[13]\b", low):
+        return "The paid search (Treg) refused the token. Check the Treg token in " + KEYS_LINK + "." + FREE_STILL
+    if treg and "pass the $" in low:
+        cap = re.search(r"\$[\d.]+", t)
+        return f"Part of the paid search was skipped: it would have cost more than your cap of {e(cap.group(0) if cap else 'the cap')} a search."
+    if treg and "no lane reaches weight" in low:
+        return "The paid search had no kind of work to look for. Put one in every search under <a href='/search#lanes'>Search, Kinds of work</a>."
+    if low.startswith("scoring") and re.search(r"\b40[13]\b|authentic|api key|x-api-key", low):
+        return "Claude could not score the new roles: the Anthropic key was refused. Check it in " + KEYS_LINK + ". They are scored in the next search."
+    if low.startswith("scoring") and ("credit" in low or "balance" in low or "billing" in low):
+        return ("Claude could not score the new roles: the Anthropic account has no credit left. Add credit at "
+                "<a href='https://console.anthropic.com/settings/billing' target=_blank rel=noopener>console.anthropic.com</a>. They are scored in the next search.")
+    if low.startswith("scoring"):
+        return "Claude could not score some new roles; they are scored in the next search."
+    m = re.match(r"(greenhouse|lever|ashby):([^:]+):", t)
+    if m:
+        return f"The {e(m.group(1).title())} board of {e(m.group(2))} did not answer; the other boards were searched."
+    short = re.split(r"\s*[{\[]", t, 1)[0].rstrip(" :;,")          # no JSON on screen
+    short = short if len(short) <= 120 else short[:120].rsplit(" ", 1)[0] + "…"
+    return e(short[:1].upper() + short[1:]) + ("" if short.endswith((".", "…")) else ".")
+
+
+def problems(errs):
+    """The search's problems as sentences, the same problem from several searches said once."""
+    return list(dict.fromkeys(problem_words(x) for x in errs or [] if str(x or "").strip()))
+
+
 def _banner(con, on=""):
-    now, items = time.time(), []
+    """At most one box, about the search only: its problem, a search that never ran, or a daily search that was missed.
+    A new search removes it at once (class lastprob, see watch())."""
+    now, text = time.time(), ""
     try:
         last = con.execute("SELECT started, finished, errors FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
         busy = STATE["running"] or con.execute("SELECT 1 FROM runs WHERE finished IS NULL AND started > ?", (now - 1800,)).fetchone()
-        errs = jl(last["errors"], []) if last else []
+        said = problems(jl(last["errors"], []) if last else [])
+        here = "at the top right" if on not in ("/", "/search") else "at the top of this page"
         if busy:
             pass
-        elif errs:
-            items.append(f"The last search ({dt.datetime.fromtimestamp(last['started']):%d %b %H:%M}) had a problem: "
-                         f"{e(errs[0][:160])}. <a href='/search#history'>Search history</a>")
+        elif said:
+            more = len(said) - 1
+            text = (f"The last search ({when(last['started'])}) had a problem. {said[0]}"
+                    + (f" <a href='/search#history'>{more} more in Search history</a>" if more else ""))
         elif not last:
-            items.append("No search has run yet: press “Search now” on the <a href='/'>Radar</a>.")
+            text = f"No search has run yet. Press “Search now” {here}."
         elif missed_daily(con, now):
-            items.append(missed_daily(con, now))
+            text = missed_daily(con, now, here)
         elif last["finished"] < now - 2 * 86400:
-            items.append(f"No search has finished since {dt.datetime.fromtimestamp(last['finished']):%d %b}. "
-                         "Press “Search now” on the Radar, or check the daily search under <a href='/search#search'>Search</a>.")
-        due = con.execute("SELECT COUNT(*) FROM jobs WHERE status='applied' AND follow_up_at IS NOT NULL AND follow_up_at <= ? "
-                          "AND COALESCE(stage,'applied') NOT IN ('offer','rejected','no reply','withdrew')", (now,)).fetchone()[0]
-        if due and on != "/applied":       # Applied lists them itself
-            items.append(f"<a href='/applied'>{due} follow-up{'s' if due != 1 else ''} due</a>")
-        from . import update
-        if update.notice():
-            items.append(update.notice())
-        held = sum(1 for _, why in facts.gated(facts.load())["held"] if why == "marked to confirm")
-        if held and on != "/profile":          # Profile shows them itself
-            items.append(f"<a href='/profile#held'>{held} fact{'s' if held != 1 else ''} wait{'' if held != 1 else 's'} for your OK</a> "
-                         "(left out of résumés until then)")
+            text = (f"No search has finished since {dt.datetime.fromtimestamp(last['finished']):%d %b}. "
+                    f"Press “Search now” {here}, or check the daily search under <a href='/search#search'>Search</a>.")
     except Exception:
         return ""
-    return f"<div class='note warn'><span>{' · '.join(items)}</span></div>" if items else ""
+    return f"<div class='note warn lastprob'><span>{text}</span></div>" if text else ""
 
 
 def start_here():
@@ -717,9 +791,8 @@ def jl(v, d=None):
 STATUS_WORDS = {"saved": "saved", "applied": "applied", "dismissed": "not interested", "filtered": "dropped", "closed": "closed"}
 
 
-READ_NOTE = "A first read by Claude, which can overstate. The packet checks every claim against your facts."
-RADAR_NOTE = ("Each role is Claude's first read of the posting, best fit first (then how much you want each kind of work). It can overstate; "
-              "the packet checks every claim against your facts.")
+READ_NOTE = "Claude's first read; it can overstate. The packet checks every claim against your facts."
+RADAR_NOTE = "Best fit first. Fit is Claude's first read of the posting and can overstate; the packet checks every claim against your facts."
 CURRENCY = {"USD": "$", "EUR": "€", "GBP": "£"}
 PER = {"yearly": "a year", "monthly": "a month", "weekly": "a week", "daily": "a day", "hourly": "an hour"}
 
@@ -850,33 +923,32 @@ def role_row(j, lanes, rules, keys, verdict):
     fit = f"<span class=fit>Fit {j['fit']:.0f}</span>" if j["fit"] is not None else "<span class='fit m'>not scored</span>"
     why = first_sentence(j["why_fit"]) if j["why_fit"] else ""
     url = pipeline.safe_url(j["url"])
-    post = lambda cls: f"<a class='btn {cls}' href='{e(url)}' target=_blank rel=noopener aria-label='Open the posting: {name}'>Open the posting ↗</a>" if url else ""
-    acts = btn("Save", onclick=f"fb('{jid}','save',this)", attrs=f"class=s aria-label='Save: {name}'") + dismiss_part(j) + post("post")
+    post = (f" · <a class=out href='{e(url)}' target=_blank rel=noopener aria-label='Open the posting: {name}'>Posting ↗</a>" if url else "")
+    acts = btn("Save", onclick=f"fb('{jid}','save',this)", attrs=f"aria-label='Save: {name}'") + dismiss_part(j)
     return (f"<article class='card rr' id='r-{jid}' data-row data-id='{jid}' data-keys='{e(keys)}' data-title='{e(j['title'] or '')}' "
             f"data-company='{e(j['company'] or '')}'><h3><a href='/job/{jid}'>{e(j['title'])}</a></h3>{fit}<div class=acts>{acts}</div>"
-            f"<p class=where>{where_line(j, verdict)}</p>"
+            f"<p class=where>{where_line(j, verdict)}{post}</p>"
             f"<details class=read><summary><span class=why>{e(why) or 'Why it exists, what could rule it out'}</span></summary>"
-            f"{role_read(j, lanes, note=False, fit_shown=why)}" + (f"<div class='acts readpost'>{post('')}</div>" if url else "") + "</details></article>")
+            f"{role_read(j, lanes, note=False, fit_shown=why)}</details></article>")
 
 
-def last_search_line(con, busy):
-    """When the last search ran and what it brought, with the button to search again and what that costs."""
-    last = con.execute("SELECT id, started, fetched, kept, errors FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
-    errs = jl(last["errors"], []) if last else []
-    bits = []
-    if last:
-        bits.append(f"<span>Last search {when(last['started'])}: {last['fetched']:,} postings read, {last['kept']} new role"
-                    f"{'s' if last['kept'] != 1 else ''} on the Radar" + (", with a problem (see <a href='/search#history'>Search history</a>)" if errs else "") + ".</span>")
+def search_cost(con):
+    """What a search costs here and how long it takes, one helper for every page: ('about $0.16', 2).
+    The average of the last five searches that read postings and ran to the end: it is not a ceiling."""
+    rows = con.execute("SELECT COALESCE(cost_llm,0)+COALESCE(cost_treg,0), errors FROM runs WHERE finished IS NOT NULL "
+                       "AND fetched>0 ORDER BY id DESC LIMIT 5").fetchall()
+    costs = [r[0] for r in rows if r[0] and not jl(r[1], [])] or [r[0] for r in rows if r[0]]   # a search a problem cut short is no guide
+    cost = f"about {money(sum(costs) / len(costs))}" if costs else "a few cents"
+    return cost, max(1, round(search_estimate(con) / 60))
+
+
+def search_go(con, busy, primary=False):
+    """Search now, with what it costs and how long it takes beside it; while a search runs, where its progress is."""
     if busy:
-        bits.append("<span>A search is running now: its progress is at the top of the page.</span>")
-    else:
-        costs = [r[0] for r in con.execute("SELECT COALESCE(cost_llm,0)+COALESCE(cost_treg,0) FROM runs WHERE finished IS NOT NULL "
-                                           "AND fetched>0 ORDER BY id DESC LIMIT 5") if r[0]]
-        cost = f"costs up to {money(max(costs))}" if costs else "costs a few cents"
-        mins = max(1, round(search_estimate(con) / 60))
-        bits.append("<span><button onclick='runNow(this)'>Search now</button> <span class=m>"
-                    f"{cost} and takes about {mins} min. The daily search runs on its own.</span></span>")
-    return f"<p class=last>{''.join(bits)}</p>"
+        return "<span class='go m'>A search is running: its progress is at the top.</span>"
+    cost, mins = search_cost(con)
+    return (f"<span class=go>{btn('Search now', primary, onclick='runNow(this)')}"
+            f"<span class=m>{cost} · {mins} min</span></span>")
 
 
 def when(t):
@@ -887,11 +959,12 @@ def when(t):
 
 
 def view_tabs(con, view):
+    """Open, Not interested, Dropped: three views of the Radar, as text tabs (a filter is something else)."""
     n = {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM jobs WHERE status IN ('scored','dismissed','filtered') GROUP BY status")}
     tabs = [("open", "/", "Open", n.get("scored", 0), "open"), ("dismissed", "/?view=dismissed", "Not interested", n.get("dismissed", 0), "dismissed"),
             ("dropped", "/?view=dropped", "Dropped", n.get("filtered", 0), "dropped")]
-    return ("<div class=views role=group aria-label='Which roles'>" + "".join(
-        f"<a class='pill{' on' if k == view else ''}' href='{u}'{' aria-current=page' if k == view else ''}>{t}<span class=n data-count={c}>{v:,}</span></a>"
+    return ("<div class=vtabs role=group aria-label='Which roles'>" + "".join(
+        f"<a{' class=on aria-current=page' if k == view else ''} href='{u}'>{t}<span class=n data-count={c}>{v:,}</span></a>"
         for k, u, t, v, c in tabs) + "</div>")
 
 
@@ -918,19 +991,25 @@ def v_radar(con, q):
     far = sum(1 for r in in_lane if is_far(r))
     rows = [r for r in in_lane if show_far or not is_far(r)]
     shown, rows = len(rows), rows[:100]
-    last = con.execute("SELECT id, errors FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    last = con.execute("SELECT id, started, errors FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
     busy = con.execute("SELECT 1 FROM runs WHERE finished IS NULL AND started > ?", (time.time() - 1800,)).fetchone() or STATE["running"]
+    newest = last["id"] if last else None
+    is_new = lambda r: newest is not None and r["run_id"] == newest
+    n_new = sum(1 for r in allrows if is_new(r))       # the same open roles the count before it counts
     keep = lambda **kw: "/?" + urllib.parse.urlencode({k: v for k, v in {"lane": lane, "far": "" if show_far else "hide", **kw}.items() if v})
     chip = lambda on, href, label, n, key="": (f"<a class='pill{' on' if on else ''}' href='{e(href)}'{' aria-current=true' if on else ''}>{e(label)}"
                                                f"<span class=n{' data-count=' + e(key) if key else ''}>{n}</span></a>")
     lane_chips = ([chip(not lane, keep(lane=""), "All kinds of work", len(seen), "open")]
                   + [chip(k == lane, keep(lane=k), v["name"], per_lane.get(k, 0), f"lane:{k}") for k, v in lanes.items() if per_lane.get(k) or k == lane])
-    far_pill = (f"<a class='pill farp{' on' if show_far else ''}' href='{e(keep(far='hide' if show_far else ''))}'>"
-                f"{'Hide' if show_far else 'Show'} the roles you would have to move for<span class=n data-count=far>{far}</span></a>" if far else "")
-    head = (f"<header class=ph><h1>Radar</h1><p class=m>{RADAR_NOTE}</p></header>" + view_tabs(con, "open")
-            + last_search_line(con, busy) + (f"<div class=filters><div class=lanes role=group aria-label='Show one kind of work'>{''.join(lane_chips)}</div>"
-                                             f"{far_pill}</div>" if allrows else ""))
-    errs = jl(last["errors"], []) if last else []
+    far_box = (f"<label class=farbox><input type=checkbox{' checked' if show_far else ''} data-href='{e(keep(far='hide' if show_far else ''))}' "
+               f"onchange='farGo(this)'><span>Show roles you would have to move for (<span class=n data-count=far>{far}</span>)</span></label>" if far else "")
+    many = len(lane_chips) > 2 or bool(lane)          # one kind of work only: nothing to filter
+    counts = " · ".join(x for x in (f"<span data-count=open>{len(allrows)}</span> open", f"{n_new} new" if n_new else "",
+                                    f"searched {when(last['started'])}" if last else "") if x)
+    head = (f"<header class=rhead><h1>Radar</h1><span class=m>{counts}</span><span class=sp></span>"
+            + ("" if not allrows and not busy else search_go(con, busy)) + "</header>" + view_tabs(con, "open")
+            + (f"<div class=filters>" + (f"<div class=lanes role=group aria-label='Show one kind of work'>{''.join(lane_chips)}</div>" if many else "")
+               + f"{far_box}</div>" if allrows and (many or far_box) else ""))
     if not rows:
         if far and not show_far:
             body = (f"<p class=empty>Every open role here is one you would have to move for. "
@@ -939,28 +1018,18 @@ def v_radar(con, q):
             body = f"<p class=empty>No open roles here. <a class=keepview href='{e(keep(lane=''))}'>Show all open roles</a></p>"
         elif busy:
             body = "<p class=empty>A search is running (see the top of the page). New roles appear here when it is done.</p>"
-        elif errs:
-            body = "<div class='note warn'><span><b>The last search had problems</b><ul>" + "".join(f"<li>{e(x)}</li>" for x in errs[:6]) + "</ul></span></div>"
         else:
-            body = ("<div class=empty><p>No open roles. Everything found so far is saved, applied to or marked not interested "
-                    "(see <a href='/rush'>To apply</a>, <a href='/applied'>Applied</a> and <a href='/?view=dismissed'>Not interested</a>).</p>"
-                    "<div class=acts style='justify-content:center'><button class=p onclick='runNow(this)'>Search now</button>"
-                    "<span class=m>or wait for the daily search</span></div></div>")
-        return page("Radar", head + body, "/")
-    newest = last["id"] if last else None
-    is_new = lambda r: newest is not None and r["run_id"] == newest
-    n_new = sum(1 for r in rows if is_new(r))
+            body = ("<div class=empty><p>No open roles. Everything found so far is saved, applied to or marked not interested.</p>"
+                    f"<div class=acts style='justify-content:center'>{search_go(con, busy, primary=True)}</div></div>")
+        return page("Radar", head + f"<div id=roles tabindex=-1>{body}</div>", "/", skip=("roles", "Skip to the roles"))
     groups = [("best", "Best fit (7 and up)", [r for r in rows if (r["fit"] or 0) >= 7]),
               ("border", f"Borderline ({th:g})" if th >= 6 else "Borderline (under 7)", [r for r in rows if (r["fit"] or 0) < 7])]
     out = []
-    if 0 < n_new < len(rows):
-        out.append(f"<p class=m>{n_new} of these are new since the last search: they come first in each group.</p>")
-    elif rows and n_new == len(rows):
-        out.append("<p class=m>All of these are new since the last search.</p>")
+    n_shown_new = sum(1 for r in rows if is_new(r))
+    mixed = 0 < n_shown_new < len(rows)
     for k, label, rs in groups:
         if not rs:
             continue
-        mixed = 0 < n_new < len(rows)
         if mixed:
             rs = [r for r in rs if is_new(r)] + [r for r in rs if not is_new(r)]
         items = []
@@ -976,7 +1045,8 @@ def v_radar(con, q):
             out.append(f"<details class=grp id=borderline><summary>{h}</summary>{''.join(items)}</details>")
     if shown > len(rows):
         out.append(f"<p class=m>The best 100 of {shown} are shown.</p>")
-    return page("Radar", head + "".join(out), "/")
+    out.append(f"<p class=m>{RADAR_NOTE}</p>")
+    return page("Radar", head + f"<div id=roles tabindex=-1>{''.join(out)}</div>", "/", skip=("roles", "Skip to the roles"))
 
 
 DROP_ORDER = ["location", "excluded title word", "title filter", "language", "avoid-list company", "too old", "company flood", "duplicate",
@@ -1024,8 +1094,7 @@ def v_dropped(con, q):
     counts = {r[0]: r[1] for r in con.execute(f"SELECT COALESCE(filter_reason,''), COUNT(*) FROM jobs WHERE status='filtered'{flt} GROUP BY 1", args)}
     total = sum(counts.values())
     order = [k for k in DROP_ORDER if counts.get(k)] + sorted(k for k in counts if k not in DROP_ORDER)
-    out = [f"<header class=ph><h1>Radar</h1><p class=m>Roles your rules or the score dropped, grouped by why. When a rule drops roles you "
-           "want, change the rule: each group links to it. “Bring back” puts one role on the Radar.</p></header>",
+    out = [f"<header class=ph><h1>Radar</h1><p class=m>Dropped by your rules or the score, grouped by why; each group links to its rule.</p></header>",
            view_tabs(con, "dropped"), find_box("dropped", qtext)]
     if not total:
         out.append("<p class=empty>" + ("Nothing dropped matches that." if qtext else "Nothing dropped yet.") + "</p>")
@@ -1062,7 +1131,7 @@ def v_dismissed(con, q):
     rs = con.execute(f"SELECT j.* FROM jobs j WHERE status='dismissed'{flt} ORDER BY (SELECT MAX(at) FROM feedback f WHERE f.job_id=j.id) DESC LIMIT ?",
                      (*args, n)).fetchall()
     found = con.execute(f"SELECT COUNT(*) FROM jobs WHERE status='dismissed'{flt}", args).fetchone()[0]
-    out = [f"<header class=ph><h1>Radar</h1><p class=m>Roles you marked not interested, newest first. “Bring back” puts one back where it was.</p></header>",
+    out = [f"<header class=ph><h1>Radar</h1><p class=m>Roles you marked not interested, newest first.</p></header>",
            view_tabs(con, "dismissed")]
     if why:
         out.append("<p>Why you passed: " + " · ".join(f"{e(r[0])} <span class=n data-count='dis:{slug(r[0])}'>{r[1]}</span>" for r in why) + "</p>")
@@ -1194,7 +1263,7 @@ def closed_part(con):
     if not closed:
         return ""
     return (f"<section class=card id=closed aria-labelledby=h-closed><h2 id=h-closed>Closed since you saved them · {len(closed)}</h2>"
-            "<p class=m>The posting is gone from its board or its page answers “not found”. If it is still open, bring it back.</p>"
+            "<p class=m>Gone from its board, or its page says “not found”. Still open? Bring it back.</p>"
             + "".join(drop_row(r, ("closed " + day(r["closed_at"])) if r["closed_at"] else "", "") for r in closed) + "</section>")
 
 
@@ -1226,8 +1295,7 @@ def v_rush(con, q):
 
 
 def queue_view(con, rows):
-    head = ("<header class=ph><h1>To apply</h1><p class=m>Saved roles: the ones with a packet ready first, then best fit first. Open one "
-            "to read its packet and apply on the employer's site; nothing is sent for you.</p></header>")
+    head = "<header class=ph><h1>To apply</h1><p class=m>Your saved roles, ready packets first.</p></header>"
     if not rows:
         return page("To apply", f"<div class=rush>{head}<p class=empty>No saved roles. Save the roles you want on the <a href='/'>Radar</a>, "
                     "then apply to them here one by one.</p>" + closed_part(con) + "</div>", "/rush")
@@ -1239,8 +1307,8 @@ def queue_view(con, rows):
             ready.append(r)
         items.append(f"<li data-id='{e(r['id'])}' data-title='{e(r['title'] or '')}' data-company='{e(r['company'] or '')}'>"
                      f"<a href='/rush?at={e(r['id'])}'><span class=t>{e(r['title'])}</span>"
-                     f"<span class=m>{e(r['company'] or '')}{verdict_chip(place_verdict(r, rules))}</span></a>{fit}"
-                     f"<span class='chip ps {kind}'>{e(words)}</span></li>")
+                     f"<span class=m>{where_line(r, place_verdict(r, rules))}</span></a>{fit}"
+                     + (f"<span class='chip ps {kind}'>{e(words)}</span>" if kind != "none" else "") + "</li>")
     first = ready[0] if ready else max(rows, key=lambda r: r["rank"] or 0)   # no packet ready: the best fit
     label = ("Apply to the one that is ready" if len(ready) == 1 else f"Start with the {len(ready)} that are ready" if ready
              else "Start with the best one")
@@ -1251,16 +1319,27 @@ def queue_view(con, rows):
                 f"<span class=n data-count=saved>{len(rows)}</span></h2><ol class=queue>{''.join(items)}</ol></section>{closed_part(con)}</div>", "/rush")
 
 
-def btn(label, primary=False, key="", href="", onclick="", attrs=""):
-    """A button in the app's own style (or a link that looks like one). key: the keyboard shortcut, shown as a hint."""
-    kb = f"<kbd>{e(key)}</kbd>" if key else ""
+def btn(label, primary=False, key="", href="", onclick="", attrs="", cls=""):
+    """A button in the app's own style (or a link that looks like one): primary (filled, one per screen), secondary
+    (the default, outlined) or cls='quiet' (text only). key: the keyboard shortcut; the shortcuts are listed once, not on the buttons."""
     ka = (f" data-key={e(key)} aria-keyshortcuts={e(key)}" if key else "") + (f" {attrs}" if attrs else "")
+    c = " ".join(x for x in ("p" if primary else "", cls) if x)
     if href:
-        return f"<a class='btn{' p' if primary else ''}'{ka} href='{e(href)}'><span data-label>{label}</span>{kb}</a>"
-    return f"<button{' class=p' if primary else ''}{ka} onclick=\"{onclick}\"><span data-label>{label}</span>{kb}</button>"
+        return f"<a class='btn{' ' + c if c else ''}'{ka} href='{e(href)}'><span data-label>{label}</span></a>"
+    return f"<button{(' class=' + chr(39) + c + chr(39)) if c else ''}{ka} onclick=\"{onclick}\"><span data-label>{label}</span></button>"
 
 
-def copy_btn(label, text, cls="chip", name=""):
+KEYS_HELP = [("A", "I applied"), ("S", "Skip to the next role"), ("B", "Build or rebuild the packet"), ("O", "Open the posting")]
+
+
+def keys_fold():
+    """The keyboard shortcuts, listed once, with the switch to turn them off."""
+    return ("<details class=keyfold><summary>Keyboard shortcuts</summary><dl>"
+            + "".join(f"<dt><kbd>{k}</kbd></dt><dd>{t}</dd>" for k, t in KEYS_HELP)
+            + "</dl><label class=m><input type=checkbox id=keys checked onchange='keysToggle(this)'> Use them</label></details>")
+
+
+def copy_btn(label, text, cls="", name=""):
     """A button that copies text; name: what a screen reader hears ("Copy: City"), when the label alone repeats."""
     return (f"<button{(' class=' + cls) if cls else ''} data-c='{e(text)}'" + (f" aria-label='{e(name)}'" if name else "")
             + f" onclick='cp(this)'><span data-label>{e(label)}</span></button>")
@@ -1306,7 +1385,7 @@ def answers_part(p, sent=False, qs=None):
     have = {k.lower() for k, _ in ready}
     standing = [(k, v) for k, v in standing_answers() if k.lower() not in have]
     rows = ready + standing
-    items = "".join(f"<div><span><b>{e(k)}</b><br>{e(v)}</span>{copy_btn('Copy', v, '', name=f'Copy: {k}')}</div>" for k, v in rows)
+    items = "".join(f"<div><span><b>{e(k)}</b><br>{e(v)}</span>{copy_btn('Copy', v, 'quiet', name=f'Copy: {k}')}</div>" for k, v in rows)
     if skipped:
         items += f"<div><span class=m>Left blank on purpose: {', '.join(e(x) for x in skipped)}</span></div>"
     by_key = {}
@@ -1336,7 +1415,7 @@ def answers_part(p, sent=False, qs=None):
     if not rows and not todo and not skipped:
         return f"<div class=sub><h3>Answers to paste</h3>{more or '<p class=m>No answers kept for this form.</p>'}{foot}</div>"
     return (f"<div class=sub><h3>Answers to paste</h3><div class=row><span class=m>"
-            + ("What you answered on the form." if sent else "Press Copy beside an answer. Your name, email, phone and the files you fill in yourself.")
+            + ("What you answered on the form." if sent else "Your name, email, phone and files you fill in yourself.")
             + "</span>" + (copy_btn("Copy all", allt, "", name="Copy all answers") if len(rows) > 1 else "") + "</div>"
             f"<div class=answers>{items}</div>{more}{foot}<span class='m cpst' role=status></span></div>")
 
@@ -1388,14 +1467,29 @@ def role_read(j, lanes, note=True, fit_shown="", confirm=True, head_via=False):
 
 
 def role_head(j, crumb=""):
-    """The role at the top of its page: the title as the page's h1, the fit, where."""
+    """The role at the top of its page, in every state: the title as the page's h1, company, place, pay, the fit, and the
+    posting's one link. An applied role shows its stage and whether its follow-up is due instead of the fit."""
+    jid = e(j["id"])
     via = sources.source_name(j["source"] if "source" in j.keys() else "")
     where = " · ".join(e(x) for x in (j["company"], j["location"], "remote" if j["remote"] and "remote" not in str(j["location"] or "").lower() else "",
-                                       salary_words(j["salary"]) if j["salary"] else "", f"via {via}" if via else "") if x)
-    fit = f"<span class=fit>Fit {j['fit']:.0f}/10</span>" if j["fit"] is not None else "<span class='fit m'>not scored yet</span>"
-    v = place_verdict(j, radar_rules()) if j["status"] not in ("applied",) else None
-    return (f"<header class=ph>{crumb}<div class=row><h1>{e(j['title'])}</h1><span class=sp style='flex:1'></span>{fit}</div>"
-            f"<p class=m>{where}{verdict_chip(v)}</p></header>")
+                                       salary_words(j["salary"]) if j["salary"] else "pay not stated", f"via {via}" if via else "") if x)
+    url = pipeline.safe_url(j["url"])
+    post = (f" · <a href='{e(url)}' target=_blank rel=noopener data-key=o aria-keyshortcuts=o>Open the posting ↗</a>" if url else "")
+    if j["status"] == "applied":
+        st = j["stage"] or "applied"
+        due = bool(j["follow_up_at"]) and j["follow_up_at"] <= time.time() and st not in ENDED
+        name = e(f"{j['title']}, {j['company']}" if j["company"] else str(j["title"] or ""))
+        right = (f"<div class=hstate><span>Stage: <b data-stage='{jid}'>{e(st)}</b>" + (f" <span class='chip due' data-due='{jid}'>due</span>" if due else "") + "</span>"
+                 + (f"<div class=acts data-row><button onclick=\"fu('{jid}',7,this)\" aria-label='Followed up: remind in 7 days ({name})'>"
+                    "Followed up: remind in 7 days</button>"
+                    f"<button class=quiet onclick=\"stage('{jid}','no reply',this)\" aria-label='No reply: close it ({name})'>No reply: close it</button></div>"
+                    if due else "") + "</div>")
+        v = None
+    else:
+        right = f"<span class=fit>Fit {j['fit']:.0f}</span>" if j["fit"] is not None else "<span class='fit m'>not scored yet</span>"
+        v = place_verdict(j, radar_rules())
+    return (f"<header class=ph>{crumb}<div class=row><h1>{e(j['title'])}</h1><span class=sp style='flex:1'></span>{right}</div>"
+            f"<p class=m>{where}{verdict_chip(v)}{post}</p></header>")
 
 
 def step(n, title, body, state="", fold=""):
@@ -1424,11 +1518,8 @@ def role_step(j, lanes, p):
     if st in ("scored", "new"):
         acts.append(btn("Save", True, onclick=f"fb('{jid}','save',this)", attrs=f"aria-label='Save: {name}'"))
     acts.append(dismiss_part(j))
-    url = pipeline.safe_url(j["url"])
-    if url and not p:                               # with a packet, the posting is opened in step 3
-        acts.append(btn("Open the posting ↗", key="o", href=url, attrs="target=_blank rel=noopener"))
     if st == "saved":
-        acts.append(btn("Remove from To apply", onclick=f"fb('{jid}','unsave',this)", attrs=f"aria-label='Remove from To apply: {name}'"))
+        acts.append(btn("Remove from To apply", onclick=f"fb('{jid}','unsave',this)", attrs=f"aria-label='Remove from To apply: {name}'", cls="quiet d"))
     body = (flags_part(p) + role_read(j, lanes, note=not p, confirm=not flags, head_via=True)
             + f"<div class=acts>{''.join(acts)}</div>" + posting_text(j))
     if not p:
@@ -1462,19 +1553,21 @@ def packet_view(j, p, usable, texts, fx, sent=False):
                    + btn("Rebuild packet", True, key="b", onclick=f"build('{jid}',this)") + "</div>")
     rp = Path(p["resume_path"] or "")
     lp = Path(p["letter_path"]) if "letter_path" in p.keys() and p["letter_path"] else None
-    url = pipeline.safe_url(j["url"])
     old = "old " if stale else ""
-    top = []
-    if p["resume_path"]:
-        top.append(btn(f"Open the {old}résumé PDF ↗", href=f"/files/{rp.name}", attrs="target=_blank rel=noopener data-pdf=resume"))
-    if lp:
-        top.append(btn(f"Open the {old}letter PDF ↗", href=f"/files/{lp.name}", attrs="target=_blank rel=noopener data-pdf=letter"))
-    if top and not has_pdf(p):
-        top = []
+    letter_text = "\n\n".join(c["text"] for c in jl(p["cover_letter"], []) if c.get("pdf", True))
+    sep = "<span class=sep aria-hidden=true>·</span>"
+    doc = lambda what, path, key, copy="": (                # one row per document: open it, download it (and copy the letter's text)
+        f"<div class=docrow><b>{what}</b><a href='/files/{e(path.name)}' target=_blank rel=noopener data-pdf={key} "
+        f"aria-label='Open the {old}{what.lower()} PDF'>Open ↗</a>{sep}<a download href='/files/{e(path.name)}' "
+        f"aria-label='Download the {old}{what.lower()}'>Download</a>" + (f"{sep}{copy}" if copy else "") + "</div>")
+    docs = ([doc("Résumé", rp, "resume")] if p["resume_path"] else []) + ([doc(
+        "Letter", lp, "letter", copy_btn("Copy its text", letter_text, "quiet", name="Copy the letter text") if letter_text and not sent else "")] if lp else [])
+    if docs and not has_pdf(p):
+        docs = []
         out.append("<div class='note warn'><span>The PDFs of this packet are missing from your profile folder. "
                    + ("" if sent else "Rebuild the packet to make them again.") + "</span></div>")
-    if top:                                   # the posting is opened in step 3, Apply: one button for it on the page
-        out.append(f"<div class=acts style='margin-top:0'>{''.join(top)}</div>")
+    if docs:
+        out.append(f"<div class=docs>{''.join(docs)}</div>")
     n = lambda t: len(t.get("fact_ids", []))
     mark = lambda t: not sent and says_what(t)     # what was sent is a record: no marks
     tops = [(k, tl[k]) for k in ("headline", "summary") if isinstance(tl.get(k), dict)]
@@ -1524,7 +1617,7 @@ def packet_view(j, p, usable, texts, fx, sent=False):
                    + btn("Save and update the PDF", onclick=f"letter('{jid}',this)", attrs="data-save")
                    + ("<button onclick='editLetter(this,false)'>Cancel</button>" if inpdf else "") + f"</div></div></div>{behind}")
     if not sent and not stale:
-        out.append(f"<div class='acts check' data-pk='{jid}:{int(p['created'] or 0)}'><button class=s onclick='looksRight(this)'>Looks right</button>"
+        out.append(f"<div class='acts check' data-pk='{jid}:{int(p['created'] or 0)}'><button class=p onclick='looksRight(this)'>Looks right</button>"
                    "<span class=m>Press it once you have read it, or open both PDFs.</span></div>")
     cost = f" · cost ${p['cost']:.2f}" if p["cost"] else ""
     out.append(f"<div class='acts foot'><span class=m>Built {when(p['created']) if p['created'] else ''}{cost}. {e(live_words(p['live_note']))}</span>"
@@ -1546,20 +1639,15 @@ def has_pdf(p):
 def apply_step(j, p, stale=False, qs=None):
     """Step 3, Apply: the posting, the files and the letter to take with you, and the answers to paste."""
     jid = e(j["id"])
-    url = pipeline.safe_url(j["url"])
-    posting = btn("Open the posting ↗", key="o", href=url, attrs="target=_blank rel=noopener") if url else "<span class=m>This role has no posting link.</span>"
-    if not p:
-        return step(3, "Apply", "<p class=m>Comes after the packet. Or apply with your own résumé: “Open the posting” is in step 1.</p>"
-                    + answers_part(None), "later")
-    rp = Path(p["resume_path"] or "")
-    lp = Path(p["letter_path"]) if "letter_path" in p.keys() and p["letter_path"] else None
-    inpdf = [c for c in jl(p["cover_letter"], []) if c.get("pdf", True)]
-    pdf = has_pdf(p)
-    take = ([f"<a class=btn download href='/files/{e(rp.name)}'>Download the résumé</a>"] if p["resume_path"] and pdf else []) \
-        + ([f"<a class=btn download href='/files/{e(lp.name)}'>Download the letter</a>"] if lp and pdf else []) \
-        + ([copy_btn("Copy the letter text", "\n\n".join(c["text"] for c in inpdf), "")] if inpdf else [])
-    body = ("<p>Open the posting and fill in the form on their site, with the résumé, the letter and the answers below. Nothing is sent for you.</p>"
-            f"<div class=acts>{posting}{''.join(take)}</div>" + answers_part(p, qs=qs))
+    where = "(“Open the posting” is at the top)" if pipeline.safe_url(j["url"]) else "(this role has no posting link)"
+    if not p:                                   # folded: it comes after the packet, or with your own résumé
+        name = e(f"{j['title']}, {j['company']}" if j["company"] else str(j["title"] or ""))
+        own = (f"<p class=m>Apply on their site {where}. Nothing is sent for you.</p>" + answers_part(None)
+               + (f"<div class=acts>{btn('I applied', key='a', onclick=f'fb({chr(39)}{jid}{chr(39)},{chr(39)}applied{chr(39)},this)', attrs=f'aria-label={chr(39)}I applied: {name}{chr(39)}')}</div>"
+                  if j["status"] == "saved" else ""))
+        return step(3, "Apply", own, "later", fold="after the packet, or with your own résumé")
+    body = (f"<p>Fill in the form on their site {where} with the résumé and letter from step 2 and the answers below. Nothing is sent for you.</p>"
+            + answers_part(p, qs=qs))
     fields, shown = jl(p["fields"], []), []
     for f in fields:
         lab = str(f.get("label") or "").strip()
@@ -1585,7 +1673,7 @@ def tracker_part(r):
     st = r["stage"] or "applied"
     opts = "".join(f"<option{' selected' if x == st else ''}>{x}</option>" for x in pipeline.STAGES)
     return (f"<section class=card aria-labelledby=h-app><h2 id=h-app>Your application</h2>"
-            f"<p class=m>Applied {day(r['applied_at']) or 'on a date not recorded'}. Each field saves when you leave it.</p>"
+            f"<p class=m>Applied {day(r['applied_at']) or '(date not recorded)'}. Each field saves when you leave it.</p>"
             f"<div data-job='{jid}' data-title='{e(r['title'] or '')}' data-company='{e(r['company'] or '')}'><dl>"
             f"<dt><label for='st-{jid}'>Stage</label></dt><dd><select id='st-{jid}' name=stage onchange=\"stage('{jid}',this.value,this)\">{opts}</select></dd>"
             f"<dt><label for='fu-{jid}'>Follow up on</label></dt><dd><input id='fu-{jid}' name=fu type=date value='{iso_day(r['follow_up_at'])}' "
@@ -1628,13 +1716,12 @@ def workspace(con, j, order=None):
         return page(j["title"], f"<div class=rush{attrs}>{''.join(out)}</div>", tab)
     if st in ("dismissed", "filtered", "closed"):
         name = e(f"{j['title']}, {j['company']}" if j["company"] else str(j["title"] or ""))
-        url = pipeline.safe_url(j["url"])
         co = " ".join(str(j["company"] or "").split())
         avoid = (f"<button class=quiet onclick=\"avoidCo('{jid}',this,{e(json.dumps(co))})\">Avoid {e(co)} from now on</button>"
                  if st == "dismissed" and j["dismiss_reason"] == "company" and co and not avoided(co) else "")
         out.append(f"<section class=card aria-labelledby=h-role><h2 id=h-role>The role</h2>{role_read(j, lanes, note=False, head_via=True)}<div class=acts>"
-                   + btn("Bring back", True, onclick=f"fb('{jid}','restore',this)", attrs=f"aria-label='Bring back: {name}'")
-                   + (btn("Open the posting ↗", href=url, attrs="target=_blank rel=noopener") if url else "") + avoid + f"</div>{posting_text(j)}</section>")
+                   + btn("Bring back", onclick=f"fb('{jid}','restore',this)", attrs=f"aria-label='Bring back: {name}'")
+                   + avoid + f"</div>{posting_text(j)}</section>")
         if closed_note is not None:
             out.append(f"<p class=m>The posting had closed when the packet was built. {e(closed_note)}</p>")
         if p:
@@ -1652,17 +1739,21 @@ def workspace(con, j, order=None):
                         "(about $0.02, under a minute).</p><div class=acts>"
                         + btn("Build packet", st == "saved", key="b", onclick=f"build('{jid}',this)") + "</div>"))
         out.append(apply_step(j, None))
-    if st == "saved":
-        i = ids.index(j["id"]) if j["id"] in ids else -1
-        nxt = ("/rush?at=" + urllib.parse.quote(ids[i + 1]) if i + 1 < len(ids) else "/rush") if i >= 0 else ""
-        primary = bool(p) and not stale
+    i = ids.index(j["id"]) if j["id"] in ids else -1
+    nxt = ("/rush?at=" + urllib.parse.quote(ids[i + 1]) if i + 1 < len(ids) else "/rush") if i >= 0 else ""
+    if st == "saved" and p:                     # the bar comes with the packet; before it, "I applied" is in step 3
+        ready = not stale                       # filled only once the packet is checked (barFill): the fill follows the step
         next_attr = f' data-next="{e(nxt)}"' if nxt else ""     # outside the f-string below: Python 3.11
         out.append(f"<div class=rush-bar{next_attr}>"
-                   + btn("I applied → next" if nxt.startswith("/rush?at=") else "I applied", primary, key="a", onclick=f"fb('{jid}','applied',this)",
-                         attrs=f"data-primary={'1' if primary else '0'}")
-                   + (btn("Skip", key="s", href=nxt, attrs=f"data-id='{jid}'") if nxt else "")
-                   + "<span class=sp></span><span class='m say'>“I applied” can be undone. Nothing is sent for you.</span>"
-                   "<button type=button id=keys class='quiet keys' aria-pressed=true onclick='keysToggle(this)'>Keyboard shortcuts: on</button></div>")
+                   + btn("I applied → next" if nxt.startswith("/rush?at=") else "I applied", key="a", onclick=f"fb('{jid}','applied',this)",
+                         attrs=f"data-primary={'1' if ready else '0'}")
+                   + (btn("Skip", key="s", href=nxt, attrs=f"data-id='{jid}'", cls="quiet") if nxt else "")
+                   + "<span class=sp></span>" + keys_fold() + "</div>")
+    elif st == "saved" and nxt:                 # from the queue, before a packet: Skip still moves on
+        out.append(f"<div class=acts>{btn('Skip to the next role', key='s', href=nxt, attrs=f'data-id={chr(39)}{jid}{chr(39)}', cls='quiet')}"
+                   f"<span class=sp style='flex:1'></span>{keys_fold()}</div>")
+    elif st in ("saved", "scored", "new"):
+        out.append(f"<div class=acts><span class=sp style='flex:1'></span>{keys_fold()}</div>")
     return page(j["title"], f"<div class=rush{attrs}>{''.join(out)}</div>", tab)
 
 
@@ -1677,6 +1768,9 @@ def note_label(notes):
     return "Add notes" if not v else v if len(v) <= 40 else v[:40] + "…"
 
 
+NOREC = "<span class=m title='date not recorded' aria-label='date not recorded'>–</span>"
+
+
 def app_rows(r, now):
     """One application in the Applied table: the role, when you applied, the stage, the follow-up date; notes fold under it."""
     jid = e(r["id"])
@@ -1689,11 +1783,13 @@ def app_rows(r, now):
     label = note_label(notes)
     return (f"<tbody data-job='{jid}' id='app-{jid}' data-title='{e(r['title'] or '')}' data-company='{e(r['company'] or '')}'><tr>"
             f"<td data-l=Role><a href='/job/{jid}'>{e(r['title'])}</a><br><span class=m>{e(r['company'] or '')}</span></td>"
-            f"<td class=nw data-l=Applied>{day(r['applied_at']) or '<span class=m>not recorded</span>'}</td>"
+            f"<td class=nw data-l=Applied>{day(r['applied_at']) or NOREC}</td>"
             f"<td data-l=Stage><select id='st-{jid}' name=stage aria-label='Stage: {name}' onchange=\"stage('{jid}',this.value,this)\">{opts}</select></td>"
-            f"<td class=nw data-l='Follow up'><input id='fu-{jid}' name=fu type=date value='{iso_day(fu)}' aria-label='Follow up on: {name}' "
-            f"onchange=\"track('{jid}',this)\">" + (" <span class='chip due'>due</span>" if due else "") + "</td>"
-            f"<td data-l=Notes><button type=button aria-expanded=false aria-controls='nr-{jid}' aria-label='Notes: {name}' onclick='notesToggle(this)'>{e(label)}</button></td></tr>"
+            f"<td data-l='Follow up'><span class=nw><input id='fu-{jid}' name=fu type=date value='{iso_day(fu)}' aria-label='Follow up on: {name}' "
+            f"onchange=\"track('{jid}',this)\">" + (" <span class='chip due'>due</span>" if due else "") + "</span>"
+            + (f"<span class='acts fuacts' data-row><button onclick=\"fu('{jid}',7,this)\" aria-label='Followed up: remind in 7 days ({name})'>Followed up</button>"
+               f"<button class=quiet onclick=\"stage('{jid}','no reply',this)\" aria-label='No reply: close it ({name})'>No reply</button></span>" if due else "") + "</td>"
+            f"<td data-l=Notes><button type=button class=quiet aria-expanded=false aria-controls='nr-{jid}' aria-label='Notes: {name}' onclick='notesToggle(this)'>{e(label)}</button></td></tr>"
             f"<tr class=nrow id='nr-{jid}' hidden><td colspan=5><label class=m for='n-{jid}'>Notes on {name}: who you spoke to, what comes next</label>"
             f"<textarea id='n-{jid}' name=notes onchange=\"track('{jid}',this)\">{e(notes)}</textarea>"
             f"<div class=acts><span class=sp style='flex:1'></span><button class=quiet onclick=\"notApplied('{jid}',this)\" "
@@ -1701,23 +1797,22 @@ def app_rows(r, now):
 
 
 def v_applied(con, q):
-    """Applied: follow-ups due first, then one table of applications, soonest follow-up first; finished ones folded."""
+    """Applied: one table of open applications, the follow-ups due first with their two actions in the row; finished ones folded."""
     now = time.time()
     rows = con.execute("SELECT * FROM jobs WHERE status='applied'").fetchall()
     ended = sorted((r for r in rows if (r["stage"] or "applied") in ENDED), key=lambda r: -(r["applied_at"] or r["first_seen"] or 0))
     active = sorted((r for r in rows if (r["stage"] or "applied") not in ENDED),
                     key=lambda r: (r["follow_up_at"] is None, r["follow_up_at"] or 0, -(r["applied_at"] or 0)))
     due = [r for r in active if r["follow_up_at"] and r["follow_up_at"] <= now]
-    out = ["<header class=ph><h1>Applied</h1><p class=m>Roles you applied to, the soonest follow-up first. Each field saves when you leave it.</p></header>"]
-    if due:
-        out.append(f"<section class='card due' aria-labelledby=h-due><h2 id=h-due>Follow-ups due<span data-hide0> · <span class=n data-count=due>{len(due)}</span></span></h2>"
-                   "<p class=m>A short, polite note to the recruiter or hiring manager. Nothing is sent for you.</p>" + "".join(
-                       f"<div class=drop data-row data-id='{e(r['id'])}' data-title='{e(r['title'] or '')}' data-company='{e(r['company'] or '')}'><span><a href='/job/{e(r['id'])}'>{e(r['title'])}</a><br>"
-                       f"<span class=m>{e(r['company'] or '')} · applied {day(r['applied_at']) or 'on a date not recorded'} · due {day(r['follow_up_at'])}</span></span>"
-                       f"<span data-res class=acts><button onclick=\"fu('{e(r['id'])}',7,this)\" aria-label='Followed up: remind in 7 days ({e(r['title'])})'>"
-                       "Followed up: remind in 7 days</button>"
-                       f"<button onclick=\"stage('{e(r['id'])}','no reply',this)\" aria-label='No reply: close it ({e(r['title'])})'>No reply: close it</button></span></div>"
-                       for r in due) + "</section>")
+    by = {}
+    for r in active:
+        by[r["stage"] or "applied"] = by.get(r["stage"] or "applied", 0) + 1
+    summary = " · ".join([f"{n} {k}" for k, n in sorted(by.items(), key=lambda x: pipeline.STAGES.index(x[0]) if x[0] in pipeline.STAGES else 9)]
+                         + ([f"<span data-hide0><span class=n data-count=due>{len(due)}</span> follow-up{'s' if len(due) != 1 else ''} due</span>"] if due else [])
+                         + ([f"{len(ended)} finished"] if ended else []))
+    out = ["<header class=ph><h1>Applied</h1><p class=m>" + (summary + ". " if summary else "")
+           + "Soonest follow-up first. Each field saves when you leave it."
+           + (" “–”: date not recorded." if any(not r["applied_at"] for r in rows) else "") + "</p></header>"]
     head = ("<thead><tr><th scope=col>Role</th><th scope=col>Applied</th><th scope=col>Stage</th><th scope=col>Follow up</th>"
             "<th scope=col>Notes</th></tr></thead>")
     out.append(f"<section aria-labelledby=h-open><h2 id=h-open>Open applications · <span class=n data-count=applied>{len(active)}</span></h2>"
@@ -1793,7 +1888,7 @@ def ask_item(key, rs, drafts, st, loc=""):
             + (f"<span class=chip>asked by {len(roles)} forms</span>" if len(roles) > 1 else "") + "</div>"
             + (f"<p class=m>{e(asked)}</p>" if asked else "") + box + (f"<p class=m>{e(hint)}</p>" if hint else "")
             + f"<p class=m><label><input type=checkbox name=every {'checked' if every else ''}> Use this for every application</label></p>"
-            f"<div class=acts><button class=p onclick='ans(this)' aria-label='Save answer: {e(label, quote=True)}'>Save answer</button>"
+            f"<div class=acts><button data-asave onclick='ans(this)' aria-label='Save answer: {e(label, quote=True)}'>Save answer</button>"
             f"<button class=quiet onclick='ans(this,1)' aria-label='Skip this field: {e(label, quote=True)}'>Skip this field</button>"
             "<span class='m said' role=status></span></div>"
             + (f"<p class=m>Asked by {forms}.</p>" if forms else "") + "</div>")
@@ -1832,12 +1927,10 @@ def answers_section(con):
             if d:
                 drafts[(jid, packet.field_key(a.get("field")))] = str(d)
     unanswered = con.execute("SELECT q.field, j.status FROM questions q LEFT JOIN jobs j ON j.id=q.job_id WHERE q.answer IS NULL").fetchall()
-    gone = sum(1 for r in unanswered if not packet.not_a_question(r[0]) and (r[1] or "") in packet.SENT)
     theirs = sum(1 for r in unanswered if packet.not_a_question(r[0]) and (r[1] or "") not in packet.SENT)
     out = [f"<section class=card id=answers><h2>Your answers"
            + (f" <span class=chip><span id=qcount>{len(groups)}</span> to answer</span>" if groups else "") + "</h2>"
-           "<p class=m>What application forms ask about you. An answer for every application is used in each packet that asks the "
-           "same, so no form asks you twice.</p>"]
+           "<p class=m>What forms ask about you. An answer for every application fills each form that asks it.</p>"]
     if groups:
         first, items = set(), []
         for k, rs in groups:                           # a packet's "Answer them" lands on the first question its form asks
@@ -1846,14 +1939,11 @@ def answers_section(con):
             items.append(ask_item(k, rs, drafts, st, (fx.get("person") or {}).get("location", "")).replace("<div class=row>", marks + "<div class=row>", 1))
         out.append("<h3>Forms ask</h3>" + "".join(items))
     notes = []
-    if gone:
-        notes.append(f"{gone} field{'s' if gone != 1 else ''} from roles you applied to, set aside or that closed "
-                     f"{'are' if gone != 1 else 'is'} not asked any more.")
     if theirs:
         notes.append(f"{theirs} other field{'s' if theirs != 1 else ''} (passwords, search boxes) "
                      f"{'are' if theirs != 1 else 'is'} yours to fill on the employer's form.")
     if not groups:
-        out.append("<p class=m>Nothing to answer now. When a packet meets a form question your facts cannot answer, it is asked here.</p>")
+        out.append("<p class=m>Nothing to answer now.</p>")
     rows = [r for r in con.execute("SELECT q.*, j.title, j.company FROM questions q LEFT JOIN jobs j ON j.id=q.job_id "
                                    "WHERE q.answer IS NOT NULL ORDER BY q.answered DESC, q.id DESC").fetchall()
             if not packet.not_a_question(r["field"])]
@@ -1897,8 +1987,7 @@ def v_profile(con, q):
     if setup.JOB["running"]:                       # a rebuild of your facts: its progress
         return page("Profile", "<h1>Profile</h1>" + setup.progress_page(), "/profile")
     held = settings.held_section(act)
-    return page("Profile", "<header class=ph><h1>Profile</h1><p>What your applications say about you: your answers fill the forms, "
-                "and your facts are the only lines résumés and letters are built from.</p><p class=m>"
+    return page("Profile", "<header class=ph><h1>Profile</h1>" + settings.person_head(act) + "<p class=m>"
                 + ("<a href='#held'>Waiting for your OK</a> · " if held else "")
                 + "<a href='#answers'>Your answers</a> · <a href='#facts'>All facts</a> · <a href='#documents'>Where these came from</a></p></header>"
                 + held + answers_section(con) + settings.facts_section(act) + settings.documents_section(act, settings._rebuild_notice())
@@ -1971,7 +2060,7 @@ def lane_row(con, l, cfg, counts=None):
     return (f"<div class=kind id='lane-{lid}' data-lane='{lid}' data-w='{w:g}' data-on='{1 if l['active'] else 0}' role=group aria-labelledby='ln-{lid}'>"
             f"<div class=krow><h3 id='ln-{lid}' tabindex=-1>{name}</h3>"
             f"<select data-state aria-label='When the search looks for {name}' onchange='laneState(this)'>{opts}</select>{opened}"
-            f"<button aria-expanded=false aria-controls='le-{lid}' aria-label='Edit {name}' onclick='laneEdit(this)'>Edit</button></div>"
+            f"<button class=quiet aria-expanded=false aria-controls='le-{lid}' aria-label='Edit {name}' onclick='laneEdit(this)'>Edit</button></div>"
             f"<p class='m said' role=status></p>"
             f"<div class=ledit id='le-{lid}' hidden>"
             f"<div class=q><label class=t for='lname-{lid}'>Name</label><input type=text id='lname-{lid}' name=n maxlength=80 required class=mid value='{name}'>"
@@ -2006,9 +2095,8 @@ def lanes_body(con, cfg=None):
     lanes = db.lanes(con, active_only=False)
     rows = "".join(lane_row(con, l, cfg, counts.get(l["id"], {})) for l in lanes)
     return (f"<section class=card id=lanes data-main='{main:g}' data-extra='{extra:g}'><h2>Kinds of work</h2>"
-            "<p class=m>Kinds of work, not job titles. “Every search” looks for one each time; "
-            + (f"“Extra search” adds a smaller search, up to {xq} roles per place group; " if xq else "“Extra search” is switched off in your config; ")
-            + "“Off” is not searched. Saving or applying to a role raises its kind of work a little; “wrong kind of work” lowers it.</p>"
+            "<p class=m>Kinds of work, not job titles. “Extra search” is smaller"
+            + (f" (up to {xq} roles per place group)" if xq else " (switched off in your config)") + "; saves and applications raise a kind a little.</p>"
             "<details id=add class=addkind><summary>Add a kind of work</summary>"
             "<div class=q><label class=t for=nn>Name</label><input type=text id=nn name=n maxlength=80 required class=mid aria-describedby=nn-err>"
             "<span class=err id=nn-err role=alert></span></div>"
@@ -2019,7 +2107,7 @@ def lanes_body(con, cfg=None):
             "<span class=err id=np-err role=alert></span></div>"
             "<div class=q><label class=t for=ns>Searched in</label><select id=ns name=s>"
             + "".join(f"<option value={k}{' selected' if k == 'extra' else ''}>{t}</option>" for k, t in LANE_STATES) + "</select></div>"
-            "<div class=acts><button class=p onclick='newLane(this)'>Add this kind of work</button>"
+            "<div class=acts><button data-ladd onclick='newLane(this)'>Add this kind of work</button>"
             "<span class=m>It cannot be deleted later, only switched off.</span></div></details>"
             f"<div class=kinds>{rows or '<p class=empty>No kinds of work yet. Add one above.</p>'}</div></section>")
 
@@ -2034,19 +2122,55 @@ def paid_plan(con, cfg):
     places = (1 if t.get("remote", True) else 0) + (1 if t.get("onsite_places") else 0)
     week = con.execute("SELECT COALESCE(SUM(cost_treg),0) FROM runs WHERE started>=?", (time.time() - 7 * 86400,)).fetchone()[0]
     return {"places": places, "extra": int(t.get("extra_query_limit", 0) or 0), "cpj": t.get("cost_per_job", 0.0015),
-            "cap": t.get("max_cost_per_run", 0.10), "every": int(float(t.get("every_days", 1) or 1)), "week": money(week) if week else ""}
+            "cap": t.get("max_cost_per_run", 0.10), "every": int(float(t.get("every_days", 1) or 1)), "week": money(week) if week else "",
+            "about": search_cost(con)[0]}
+
+
+def next_search(p, now=None):
+    """When the daily search runs next, in words, or '' when there is none."""
+    import sys
+    if sys.platform != "darwin" or setup.PREVIEW:
+        return ""
+    try:
+        st = settings.search_state(p)
+    except Exception:
+        return ""
+    if not st["daily"]:
+        return "No daily search: it is off under How often and how many."
+    hh, mm = (int(x) for x in st["time"].split(":"))
+    t = now or dt.datetime.now()
+    nxt = t.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if nxt <= t:
+        nxt += dt.timedelta(days=1)
+    while st["weekdays"] and nxt.weekday() > 4:
+        nxt += dt.timedelta(days=1)
+    return f"Next daily search {when(nxt.timestamp()).replace(', ', ' ')}."
+
+
+def search_top(con, p, busy):
+    """The top of Search: the last search, the next one, what one costs, and Search now."""
+    last = con.execute("SELECT started, fetched, kept, errors FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    bits = []
+    if last:
+        bits.append(f"Last search {when(last['started'])}: {last['fetched']:,} postings read, {last['kept']} reached the Radar"
+                    + (" (with a problem: see Search history)" if jl(last["errors"], []) else "") + ".")
+    else:
+        bits.append("No search has run yet.")
+    nxt = next_search(p)
+    if nxt:
+        bits.append(nxt)
+    return (f"<div class='card stop'><div class=rhead><p class=m style='margin:0;flex:1 1 20rem'>{' '.join(bits)} "
+            f"<a href='#history'>Search history</a></p>{search_go(con, busy)}</div></div>")
 
 
 def v_search(con, q):
-    """Search: kinds of work, where and level, title words, how often and how many, and the history of searches."""
+    """Search: the last and next search with Search now, then kinds of work, where and level, title words, how often
+    and how many, and the history of searches."""
     act = profile.active()
     cfg = act.config()
     busy = con.execute("SELECT 1 FROM runs WHERE finished IS NULL AND started > ?", (time.time() - 1800,)).fetchone() or STATE["running"]
-    jumps = " · ".join(f"<a href='#{k}'>{t}</a>" for k, t in (("lanes", "Kinds of work"), ("where", "Where and level"), ("titles", "Title words"),
-                                                            ("search", "How often and how many"), ("history", "Search history")))
-    return page("Search", "<header class=ph><h1>Search</h1><p>What the search looks for, when it runs and what it costs. Changes apply "
-                "from the next search; the order of your Radar changes at once.</p>"
-                f"<p class=m>{jumps}</p></header>" + lanes_body(con, cfg) + settings.search_sections(act, paid_plan(con, cfg))
+    return page("Search", "<header class=ph><h1>Search</h1><p class=m>What the search looks for, when it runs and what it costs.</p></header>"
+                + search_top(con, act, busy) + lanes_body(con, cfg) + settings.search_sections(act, paid_plan(con, cfg))
                 + history_section(con, busy), "/search")
 
 
@@ -2059,7 +2183,7 @@ def history_section(con, busy):
     for r in runs:
         for k, v in jl(r["dropped"], {}).items():
             total[k] = total.get(k, 0) + int(v or 0)
-    out = [f"<section class=card id=history><h2>Search history</h2>{last_search_line(con, busy)}"]
+    out = ["<section class=card id=history><h2>Search history</h2>"]
     if total:
         top = max(total.values())
         items = []
@@ -2072,7 +2196,7 @@ def history_section(con, busy):
                          + (f"<span class=m>Change: <a href='{home[0]}'>{e(home[1])}</a></span>" if home else "<span class=m>No setting decides it</span>")
                          + "</li>")
         out.append(f"<h3>Why roles were dropped in the last {len(runs)} search{'es' if len(runs) != 1 else ''}</h3>"
-                   "<p class=m>Most first. Each reason opens its roles on the Radar; “Change” opens the rule. A rule that drops roles you want should change.</p>"
+                   "<p class=m>Each reason opens its roles; “Change” opens its rule.</p>"
                    f"<ul class=reasons>{''.join(items)}</ul>")
     rows = []
     for r in busy_runs:
@@ -2086,15 +2210,15 @@ def history_section(con, busy):
                     f"<td class=n data-s=new>{(r['new'] or 0):,}</td><td class=n data-s=passed>{(r['after_rules'] or 0):,}</td>"
                     f"<td class=n data-s='on the Radar'>{(r['kept'] or 0):,}</td>"
                     f"<td class='n cost'>{money((r['cost_llm'] or 0) + (r['cost_treg'] or 0))}</td><td class=why>{why}</td></tr>"
-                    + (f"<tr><td colspan=7 class=flag>This search stopped early: {e('; '.join(errs))[:300]}. The roles it did not score are scored in "
-                       "the next search.</td></tr>" if errs else "") + "</tbody>")
+                    + (f"<tr><td colspan=7 class=flag>{' '.join(problems(errs))}</td></tr>" if errs else "") + "</tbody>")
     if runs:
-        out.append(f"<h3>The last {len(runs)} search{'es' if len(runs) != 1 else ''}</h3>"
-                   "<p class=m>Read: postings the search read. New: not seen before. Passed your rules: right place, level, language and title. "
-                   "On the Radar: scored high enough to reach it. “–” under Read: it scored roles kept from an earlier search.</p>"
-                   "<table class=runs aria-label='The last searches'><thead><tr><th class=nw>Started</th><th class=n>Read</th><th class=n>New</th>"
-                   "<th class=n>Passed<br>your rules</th><th class=n>On the<br>Radar</th><th class=n>Cost</th><th>Most dropped for</th></tr></thead>"
-                   + "".join(rows) + "</table>"
+        thead = ("<thead><tr><th class=nw>Started</th><th class=n>Read</th><th class=n>New</th>"
+                 "<th class=n>Passed<br>your rules</th><th class=n>On the<br>Radar</th><th class=n>Cost</th><th>Most dropped for</th></tr></thead>")
+        out.append(f"<h3>The last {min(3, len(rows))} search{'es' if min(3, len(rows)) != 1 else ''}</h3>"
+                   "<p class=m>“–” under Read: it scored roles kept from an earlier search.</p>"
+                   f"<table class=runs aria-label='The last searches'>{thead}" + "".join(rows[:3]) + "</table>"
+                   + (f"<details><summary>Show the other {len(rows) - 3}</summary><table class=runs aria-label='Earlier searches'>{thead}"
+                      + "".join(rows[3:]) + "</table></details>" if len(rows) > 3 else "")
                    + (f"<p class=m>{idle} more search{'es' if idle != 1 else ''} found nothing new.</p>" if idle else ""))
     else:
         out.append("<p class=m>No search has finished yet.</p>")
@@ -2148,16 +2272,22 @@ def v_report(con, q):
               ("Reached the Radar", f"scored {th:g} out of 10 or more", cnt(ON_RADAR)),
               ("Saved", "by you", cnt(SAVED)),
               ("Packet built", "résumé and letter made", con.execute("SELECT COUNT(*) FROM packets p JOIN jobs j ON j.id=p.job_id WHERE p.status='draft' "
-                                                                     "AND COALESCE(j.first_seen, 0)>=?", (since,)).fetchone()[0]),
+                                                                     f"AND j.{SAVED} AND COALESCE(j.first_seen, 0)>=?", (since,)).fetchone()[0]),
               ("Applied", "marked “I applied”", cnt("status='applied'"))]
     pick = "".join(f"<a class='pill{' on' if k == period else ''}' href='/report?p={k}'{' aria-current=true' if k == period else ''}>{v[0]}</a>"
                    for k, v in PERIODS.items())
-    b = [f"<header class=ph><h1>Report</h1><p>How far the roles got, and what it cost, {window}.</p>"
-         f"<div class=views role=group aria-label='Time window' style='margin:10px 0 0'>{pick}</div></header>"]
+    spend = con.execute("SELECT purpose, COUNT(*) n, SUM(cost) c FROM usage WHERE at>=? GROUP BY purpose ORDER BY c DESC", (since,)).fetchall()
+    treg, paid = con.execute("SELECT COALESCE(SUM(cost_treg),0), COUNT(*) FROM runs WHERE started>=? AND cost_treg>0", (since,)).fetchone()
+    total = sum(r["c"] or 0 for r in spend) + treg
+    stat = lambda n, label: f"<div class='card stat'><b>{n}</b><span class=m>{label}</span></div>"
+    b = [f"<header class=ph><h1>Report</h1>"
+         f"<div class=views role=group aria-label='Time window' style='margin:10px 0 0'>{pick}</div></header>"
+         f"<div class=stats>{stat(f'{funnel[0][2]:,}', 'new roles')}{stat(f'{funnel[2][2]:,}', 'reached the Radar')}"
+         f"{stat(f'{funnel[5][2]:,}', 'applied')}{stat(money(total), 'spent')}</div>"]
     rows_ = []
     for i, (k, what, v) in enumerate(funnel):
-        prev = funnel[i - 1][2] if i else 0
-        share = "" if not i else (f"{100 * v / prev:.0f}%" if prev else "–")
+        prev = funnel[3][2] if k == "Applied" else funnel[i - 1][2] if i else 0     # applied: of the saved roles (some apply without a packet)
+        share = "" if not i else (f"{100 * v / prev:.0f}%" if prev else "–") + (" of saved" if k == "Applied" and prev else "")
         rows_.append(f"<tr><th scope=row>{k}<span class=m>{what}</span></th><td class=n>{v:,}</td><td class='n m'>{share}</td></tr>")
     b.append(f"<section class=card id=funnel><h2>Funnel</h2><p class=m>Roles first found {window}, and how far they got.</p>"
              "<table class=funnel aria-label='Funnel'><tr><th>Step</th><th class=n>Roles</th><th class=n>Of the step above</th></tr>"
@@ -2173,12 +2303,9 @@ def v_report(con, q):
                            for r in days)
                  + "</table>" + ("" if days else "<p class=m>No roles found in this window.</p>") + "</details>")
     b.append("</section>")
-    spend = con.execute("SELECT purpose, COUNT(*) n, SUM(cost) c FROM usage WHERE at>=? GROUP BY purpose ORDER BY c DESC", (since,)).fetchall()
-    treg, paid = con.execute("SELECT COALESCE(SUM(cost_treg),0), COUNT(*) FROM runs WHERE started>=? AND cost_treg>0", (since,)).fetchone()
-    total = sum(r["c"] or 0 for r in spend) + treg
     names = {"packet": "Building packets (Claude)", "score": "Scoring roles (Claude)", "facts": "Building your facts (Claude)"}
     radar = funnel[2][2]
-    b.append(f"<section class=card id=spend><h2>Spend</h2><p class=m>What was spent {window}. Each search's own cost is in "
+    b.append(f"<section class=card id=spend><h2>Spend</h2><p class=m>Each search's own cost is in "
              "<a href='/search#history'>Search history</a>.</p>"
              "<table class=spend aria-label='Spend'><tr><th>What</th><th class=n>Times</th><th class=n>Cost</th></tr>" + "".join(
                  f"<tr><td>{e(names.get(r['purpose'], 'Claude: ' + str(r['purpose'])))}</td><td class=n>{r['n']:,}</td><td class=n>{money(r['c'])}</td></tr>"
@@ -2219,7 +2346,9 @@ def make_handler(ctx):
             r = con.execute("SELECT fetched, kept, errors FROM runs ORDER BY id DESC LIMIT 1").fetchone()
             errs = jl(r["errors"], []) if r else ["the search did not start"]
             if rid is None or errs:
-                finish("search", f"<b>The search had a problem:</b> {e((errs or ['see the terminal window'])[0][:200])}. <a href='/search#history'>Search history</a>", True)
+                said = problems(errs) or ["It stopped before the end; see the terminal window."]
+                finish("search", f"<b>The search had a problem.</b> {said[0]}"
+                       + (f" <a href='/search#history'>{len(said) - 1} more in Search history</a>" if len(said) > 1 else ""), True)
             else:
                 finish("search", f"<b>Search finished:</b> {r['fetched']:,} postings read, {r['kept']} new role{'s' if r['kept'] != 1 else ''} on the Radar. <a href='/'>Open the Radar</a>")
         finally:
