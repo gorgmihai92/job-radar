@@ -135,8 +135,15 @@ def score_system(profile_text, lanes, variants, taste="", any_country=False):
 
 For each posting return:
 - lane: the lane whose kind of work this role is, judged by the work, not the title, using the lane descriptions. "none" only for another trade or field than any lane describes.
-- fit: 0-10, judged mainly on how well the KIND OF WORK matches the candidate's roles. 8-10 the work is what they have done and no must-have is failed; 6-7 the work matches with real gaps; 3-5 the work is adjacent, or they clearly fail a must-have; 0-2 wrong kind of work.
-  The candidate block is a short fact list, not a full CV: it may not list tools, platforms, methods or ways of working. Treat anything it does not mention as UNKNOWN, not missing: put it in gaps as "to confirm: ..." and do not lower fit for it. Lower fit only for a must-have they clearly fail: a language they lack, a required licence or degree, a core duty the block shows no sign of (e.g. coding, people management), a domain or seniority the posting makes mandatory and the block contradicts.
+- fit: 0-10, judged mainly on how well the KIND OF WORK matches the candidate's roles. Use the whole scale; start from the band, then apply the rules below:
+  10: the work is what they have done, at their level, in a place they can work, no must-have failed, AND it is in their stated direction or their strongest field (the roles and results the block shows most).
+  9: the work is what they have done, at their level, in a place they can work, no must-have failed.
+  8: as 9, with one real gap (a must-have they partly meet, a level a step above or below, years asked beyond their totals).
+  6-7: the work matches, with several real gaps.
+  3-5: the work is adjacent, or they clearly fail a must-have.
+  0-2: wrong kind of work.
+  Give 9 or 10 whenever its conditions hold: do not keep the top of the scale for a perfect posting.
+  The candidate block is a short fact list, not a full CV: it may not list tools, platforms, methods or ways of working. Treat anything it does not mention as UNKNOWN, not missing: put it in gaps as "to confirm: ..." and do not lower fit for it, however many such items there are (tools of the trade, a portfolio, ways of working are expected of anyone in that role). Lower fit only for a must-have they clearly fail: a language they lack, a required licence or degree, a core duty the block shows no sign of (e.g. coding, people management), a domain or seniority the posting makes mandatory and the block contradicts.
   Years of experience asked beyond their totals: lower fit by 1 (2 if the posting asks for twice their total or more) and add a gap "asks N years; totals show about M". Never more, and never hard_misfit for years alone: many postings overstate years.
   A posting written in a language the candidate does not list, or one that asks for such a language, has that language as a must-have they fail (hard_misfit), unless it says English is the working language.
   If the candidate block states a direction, roles in that direction count as their kind of work even when junior: never lower fit for a role being more junior than their past roles when it is in that direction.
