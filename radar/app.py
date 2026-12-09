@@ -4,6 +4,7 @@ import datetime as dt
 import html
 import json
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -686,14 +687,11 @@ def banner(on=""):
         con.close()
 
 
-def missed_daily(con, now, here="at the top right"):
-    """The daily search was due (over 90 minutes ago) and no search started since: say so on every tab."""
-    import sys
-    if sys.platform != "darwin" or setup.PREVIEW:
-        return ""
+def daily_due(now):
+    """When the daily search was last due (a datetime), or None when there is no daily search."""
     st = settings.search_state(profile.active())
     if not st["daily"]:
-        return ""
+        return None
     hh, mm = (int(x) for x in st["time"].split(":"))
     t = dt.datetime.fromtimestamp(now)
     due = t.replace(hour=hh, minute=mm, second=0, microsecond=0)
@@ -701,7 +699,41 @@ def missed_daily(con, now, here="at the top right"):
         due -= dt.timedelta(days=1)
     while st["weekdays"] and due.weekday() > 4:
         due -= dt.timedelta(days=1)
-    if (t - due).total_seconds() < 90 * 60:
+    return due
+
+
+def catch_up(ctx, every=300):
+    """The background page: a daily search that macOS ran while the Mac slept (and so lost the internet), or did not
+    run at all, runs here as soon as the Mac is awake and online. At most twice after each due time."""
+    from . import wake
+    time.sleep(90)
+    while True:
+        try:
+            due = daily_due(time.time())
+            if due is not None and time.time() - due.timestamp() < 20 * 3600 and not STATE["running"] \
+                    and not jobs_running() and not setup.JOB["running"]:
+                con = db.reader()
+                try:
+                    runs = con.execute("SELECT finished, errors FROM runs WHERE started >= ?",
+                                       (due.timestamp() - 1800,)).fetchall()
+                finally:
+                    con.close()
+                done = any(r["finished"] and not wake.offline_run(jl(r["errors"], [])) for r in runs)
+                if not done and len(runs) < 2 and not any(not r["finished"] for r in runs) and wake.ready():
+                    print(time.strftime("%d %b %H:%M"), f"catching up the daily search due {due:%H:%M}", flush=True)
+                    ctx["start_search"]()
+        except Exception as ex:                            # never stops the page
+            print("catch-up:", ex, flush=True)
+        time.sleep(every)
+
+
+def missed_daily(con, now, here="at the top right"):
+    """The daily search was due (over 90 minutes ago) and no search started since: say so on every tab."""
+    import sys
+    if sys.platform != "darwin" or setup.PREVIEW:
+        return ""
+    due = daily_due(now)
+    if due is None or now - due.timestamp() < 90 * 60:
         return ""
     ran = con.execute("SELECT 1 FROM runs WHERE started >= ?", (due.timestamp() - 1800,)).fetchone()   # a search just before stops the daily one
     if ran:
@@ -2372,6 +2404,8 @@ def make_handler(ctx):
             STATE.get("jobs", {}).pop("search", None)
             con.close()
 
+    ctx["start_search"] = lambda: threading.Thread(target=bg_run, daemon=True).start()
+
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype="text/html; charset=utf-8", headers=()):
             data = body.encode() if isinstance(body, str) else body
@@ -2791,6 +2825,8 @@ def serve(con, cfg, open_browser=False, token=None):
         from . import update
         if update.launched_by("serve"):
             threading.Thread(target=keep_updated, args=(ctx,), daemon=True).start()
+        if sys.platform == "darwin" and not setup.PREVIEW:
+            threading.Thread(target=catch_up, args=(ctx,), daemon=True).start()
     url = f"http://127.0.0.1:{port}/" + ("" if con is not None else "settings") + (f"?t={token}" if token else "")
     print(f"Job Radar{' for ' + profile.active().name if con is not None else ' (new: start in Settings)'}: {url}")
     if token:

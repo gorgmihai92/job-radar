@@ -122,7 +122,11 @@ def main(argv):
         if busy and not fx and "--force" not in argv:     # the page, the daily job or Claude: one paid search at a time
             print(f"A search is already running (started at {since}). Its roles appear on the Radar when it is done.")
             return 3
-        from . import update
+        from . import update, wake
+        if not fx and update.launched_by("daily") and not wake.ready(wait=600):
+            print(time.strftime("%d %b %H:%M"), "The Mac is asleep or offline: the daily search waits until it is awake "
+                  "(the background page starts it then).", flush=True)
+            return 0
         if not fx and update.launched_by("daily") and update.maybe(log=lambda m: print("update:", m)) == "updated":
             update.restart_pages()                        # then this search runs on the new code
             con.close()

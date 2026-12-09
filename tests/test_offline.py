@@ -1801,6 +1801,22 @@ def test_choose_profile():
         pass
 
 
+def test_dark_wake():
+    """A daily search macOS ran while the lid was closed lost the internet: it counts as not done, so the page runs it again."""
+    from radar import wake
+    lost = ["Himalayas: <urlopen error [Errno 8] nodename nor servname provided, or not known>",
+            "scoring chunk 0: Connection error."]
+    assert wake.offline_run(lost) and not wake.offline_run([]) and not wake.offline_run(lost[:1])
+    assert not wake.offline_run(["treg main/remote: Treg hirebase.jobs.match HTTP 402: insufficient_balance"] * 4)
+    saved = wake.subprocess.run
+    try:
+        for caps, want in (("CPU Network", False), ("CPU Graphics Audio Network", True), ("", True)):
+            wake.subprocess.run = lambda *a, **k: type("R", (), {"stdout": f"Current System Capabilities are: {caps}\n"})()
+            assert wake.awake() is want or wake.sys.platform != "darwin"
+    finally:
+        wake.subprocess.run = saved
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:
