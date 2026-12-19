@@ -219,9 +219,23 @@ def title_ok(cfg, title):
 
 # Sources whose list holds only open jobs: a role still on a company's own board (or on Platsbanken) is open,
 # however long ago it was first published, so the age rule does not apply to them (audit, 1 Dec 2026).
-LISTED_IS_OPEN = {"greenhouse", "lever", "ashby", "jobtech", "treg"}   # treg: Hirebase is asked for jobs it saw since the last run
+LISTED_IS_OPEN = {"greenhouse", "lever", "ashby", "jobtech"}   # read from the employer's own open list (Treg's Hirebase also finds old postings again)
 ONLY_PLACE = re.compile(r"(?:^|[(\[,|–-]\s*|\s)([A-Za-z][A-Za-z .]{1,30}?)\s+only\b", re.I)    # "Pakistan only", "US Only"
 RECHECK = ("location", "too old", "title filter", "excluded title word", "language")   # not company flood: the cap must hold
+BLOCKING = "status != 'filtered' OR filter_reason NOT IN ('location','too old','title filter','excluded title word','company flood','language')"
+
+
+def too_old(r, j, now=None):
+    """Posted more than max_age_days ago (by the date the posting gives), unless read from the employer's open list."""
+    if not j.get("posted") or not r.get("max_age_days") or str(j.get("source") or "").split(":")[0] in LISTED_IS_OPEN:
+        return False
+    try:
+        p = dt.datetime.fromisoformat(str(j["posted"]).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if p.tzinfo is None:
+        p = p.replace(tzinfo=dt.timezone.utc)
+    return (now or dt.datetime.now(dt.timezone.utc)) - p > dt.timedelta(days=r["max_age_days"])
 
 
 def rule_check(cfg, j, now=None):
@@ -288,16 +302,8 @@ def rule_check(cfg, j, now=None):
         return "location"
     if not str(j.get("source") or "").startswith("treg:") and not title_ok(cfg, j["title"]):
         return "title filter"          # free sources send every kind of job: only your titles are scored
-    listed_is_open = str(j.get("source") or "").split(":")[0] in LISTED_IS_OPEN
-    if j.get("posted") and r.get("max_age_days") and not listed_is_open:
-        try:
-            p = dt.datetime.fromisoformat(j["posted"].replace("Z", "+00:00"))
-            if p.tzinfo is None:
-                p = p.replace(tzinfo=dt.timezone.utc)
-            if (now or dt.datetime.now(dt.timezone.utc)) - p > dt.timedelta(days=r["max_age_days"]):
-                return "too old"
-        except ValueError:
-            pass
+    if too_old(r, j, now):
+        return "too old"
     return None
 
 
@@ -373,6 +379,8 @@ def treg_queries(cfg, lanes, summary, since):
     Yields (label, tool, body, max_jobs)."""
     t = cfg["treg"]
     base = {"ingested_after": since} if since else {"days_ago": int(t["first_run_days"])}
+    if cfg["rules"].get("max_age_days"):     # Hirebase finds old postings again: ask only for recent ones (and pay for those)
+        base["days_ago"] = min(int(base.get("days_ago") or 10 ** 6), int(cfg["rules"]["max_age_days"]))
     if t.get("experience_levels"):
         base["experience_levels"] = t["experience_levels"]
     if t.get("exclude_job_board"):
@@ -508,7 +516,61 @@ def gather(cfg, lanes, errors, fixture=None, summary="", log=print, step=lambda 
 
 
 def _same_role(j):
-    return (company_key(j.get("company")), " ".join(str(j.get("title") or "").lower().split()))
+    return (company_key(j.get("company")), title_key(j.get("title")))
+
+
+def title_key(t):
+    """'Lead UX-Designer' and 'Lead UX Designer' match: case and punctuation ignored."""
+    return " ".join(re.findall(r"\w+", str(t or "").lower()))
+
+
+def _shingles(text, n=5):
+    w = re.findall(r"\w+", str(text or "").lower())[:1500]
+    return {" ".join(w[i:i + n]) for i in range(max(0, len(w) - n + 1))}
+
+
+def _same_company(a, b):
+    """'Saxo' and 'Saxo Bank', 'Klaravik' and 'Klaravik Sverige': one name is the start of the other."""
+    if not a or not b:
+        return False
+    a, b = sorted((a.split(), b.split()), key=len)
+    return b[:len(a)] == a
+
+
+class Roles:
+    """The roles Job Radar already knows. A posting is a copy of one when it has the same title at the same company
+    (or a name that starts the same), or the same title and much the same text under another name: a recruiter,
+    a job site or a parent company posting the employer's role."""
+    SAME_TEXT = 0.3          # share of 5-word runs two texts have in common; boilerplate alone stays far below
+
+    def __init__(self):
+        self.by_title = {}
+
+    def add(self, j, jid=None):
+        self.by_title.setdefault(title_key(j.get("title")), []).append(
+            {"id": jid, "co": company_key(j.get("company")), "desc": j.get("description"), "sh": None})
+
+    def copy_of(self, j, jid=None):
+        """The id of the role this posting copies ('' when that role has no id yet), or None."""
+        same = self.by_title.get(title_key(j.get("title"))) or []
+        co, mine = company_key(j.get("company")), None
+        for r in same:
+            if r["id"] is not None and r["id"] == jid:
+                continue
+            if _same_company(co, r["co"]):
+                return r["id"] or ""
+        for r in same:
+            if r["id"] is not None and r["id"] == jid:
+                continue
+            if mine is None:
+                mine = _shingles(j.get("description"))
+                if len(mine) < 30:
+                    return None
+            if r["sh"] is None:
+                r["sh"] = _shingles(r["desc"])
+            if len(r["sh"]) >= 30 and len(mine & r["sh"]) / len(mine | r["sh"]) >= self.SAME_TEXT:
+                return r["id"] or ""
+        return None
 
 
 def safe_url(u):
@@ -537,10 +599,11 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
     found, treg_cost = gather(cfg, lanes, errors, fixture, summary=summary, log=log, step=step) if fetch else ([], 0.0)
     step("rules", f"{len(found)} jobs found")
 
-    fresh, batch_roles, dupes, per_company, rescued = [], set(), 0, {}, 0
+    fresh, dupes, per_company, rescued = [], 0, {}, 0
     speaks = " ".join(f["text"] for f in fx["fact"] if f.get("kind") == "language").lower() + " english"
-    blocking = "status != 'filtered' OR filter_reason NOT IN ('location','too old','title filter','excluded title word','company flood','language')"
-    known_roles = {_same_role({"company": r[0], "title": r[1]}) for r in con.execute(f"SELECT company, title FROM jobs WHERE {blocking}")}
+    known = Roles()               # the roles already seen (and this batch's): a copy of one is not a new card
+    for r in con.execute(f"SELECT id, company, title, description FROM jobs WHERE {BLOCKING}"):
+        known.add(dict(r), r["id"])
     for j in found:
         if not j.get("title"):
             continue
@@ -553,7 +616,7 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
             if row[0] == "filtered" and row[1] in RECHECK:     # dropped by a rule: the rules may have changed since
                 role = _same_role(j)
                 reason = rule_check(cfg, j) or (language_gate(j, speaks) and "language")
-                if not reason and (role in batch_roles or role in known_roles):
+                if not reason and known.copy_of(j, jid) is not None:
                     continue                                   # another copy of this role is already on the Radar
                 if not reason:
                     per_company[role[0]] = per_company.get(role[0], 0) + 1
@@ -563,21 +626,21 @@ def run(con, cfg, fixture=None, log=print, fetch=True, live_check=True, step=lam
                     if reason != row[1]:
                         con.execute("UPDATE jobs SET filter_reason=? WHERE id=?", (reason, jid))
                     continue
-                batch_roles.add(role)
+                known.add(j, jid)
                 con.execute("UPDATE jobs SET status='new', filter_reason=NULL, fit=NULL, run_id=?, first_seen=? WHERE id=?",
                             (run_id, t0, jid))          # new to the Radar today: its card's days start now
                 rescued += 1
                 fresh.append({"id": jid, **j})
             continue
         role = _same_role(j)  # one role posted for several cities or boards is one card
-        if role in batch_roles or role in known_roles:
+        if known.copy_of(j) is not None:
             dupes += 1
             continue
         reason = rule_check(cfg, j)
         if not reason and (need := language_gate(j, speaks)):
             reason = "language"     # the posting needs a language the person does not list (free check, before scoring)
         if not reason:              # a copy a rule drops (e.g. "US only" on one board) never hides a good copy elsewhere
-            batch_roles.add(role)
+            known.add(j, jid)
         if not reason:
             per_company[role[0]] = per_company.get(role[0], 0) + 1
             if per_company[role[0]] > cfg["rules"].get("max_per_company", 99):
@@ -676,29 +739,63 @@ def freshness(con, cfg, found, errors, log=print, live_check=True):
                 continue                  # brought back by hand once: the person knows better than the board (a 404 still closes it)
             close_job(con, row["id"], now)
             closed += 1
+    old_cards, copies = tidy_cards(con, cfg)
     con.commit()          # no web request inside a write transaction
     state_path = profile.active().data / "liveness.json"
     try:
-        last = json.loads(state_path.read_text()).get("last", 0)
+        state = json.loads(state_path.read_text())
     except (OSError, ValueError):
-        last = 0
-    if live_check and now - last >= float(r.get("liveness_days", 7)) * 86400:   # the daily search only, not the page
+        state = {}
+    last, cards = state.get("last", 0), state.get("cards", {})
+    if live_check:                                        # the daily search only, not the page: web requests take time
         from . import packet
-        for job in con.execute("SELECT * FROM jobs WHERE status='saved' AND url IS NOT NULL AND url != '' LIMIT 25").fetchall():
+        due_saved = now - last >= float(r.get("liveness_days", 7)) * 86400
+        rows = con.execute("SELECT * FROM jobs WHERE status IN ('scored', 'saved') AND url IS NOT NULL AND url != '' "
+                           "ORDER BY first_seen").fetchall()
+        for job in rows:
+            saved = job["status"] == "saved"
+            if (saved and not due_saved) or (not saved and now - cards.get(job["id"], 0) < 2 * 86400):
+                continue                                  # open cards every 2 days, saved roles every liveness_days
             try:
                 live, note = packet.inspect_posting(job)[:2]
             except Exception:
                 live, note = None, ""
-            if live is False and not note.startswith("page says"):   # only a 404/410 or the board's API, not words on a page
+            if not saved:
+                cards[job["id"]] = now
+            # a saved role closes only on a 404/410 or the board's API; a card also when its page says it is closed
+            if live is False and (not saved or not note.startswith("page says")):
                 close_job(con, job["id"], now)
                 con.commit()
                 closed += 1
-        state_path.write_text(json.dumps({"last": now}))
+            time.sleep(0.5)                               # one site at a time, gently (LinkedIn refuses a burst)
+        open_ids = {x[0] for x in con.execute("SELECT id FROM jobs WHERE status='scored'")}
+        state = {"last": now if due_saved else last, "cards": {k: v for k, v in cards.items() if k in open_ids}}
+        state_path.write_text(json.dumps(state))
     old = con.execute("UPDATE jobs SET status='filtered', filter_reason='old card' WHERE status='scored' AND first_seen < ?",
                       (now - float(r.get("card_days", 21)) * 86400,)).rowcount
     con.commit()
-    if closed or old:
-        log(f"freshness: {closed} closed postings, {old} old cards off the radar")
+    if closed or old or old_cards or copies:
+        log(f"freshness: {closed} closed postings, {old} old cards, {old_cards} old postings and {copies} copies off the radar")
+
+
+def tidy_cards(con, cfg):
+    """Open cards that should not be on the Radar: posted too long ago (by the posting's own date), or a copy of a
+    role already there, saved, applied to or turned down. -> (too old, copies). No web request."""
+    r, old, copies = cfg["rules"], 0, 0
+    for row in con.execute("SELECT id, source, posted FROM jobs WHERE status IN ('new', 'scored')").fetchall():
+        if too_old(r, dict(row)):
+            old += con.execute("UPDATE jobs SET status='filtered', filter_reason='too old' WHERE id=?", (row["id"],)).rowcount
+    known = Roles()
+    for row in con.execute("SELECT id, company, title, description FROM jobs WHERE status IN ('saved', 'applied', 'dismissed')"):
+        known.add(dict(row), row["id"])
+    for row in con.execute("SELECT id, company, title, description FROM jobs WHERE status IN ('new', 'scored') "
+                           "ORDER BY first_seen, id").fetchall():
+        if known.copy_of(dict(row), row["id"]) is not None:     # the earliest card stays; later copies leave
+            copies += con.execute("UPDATE jobs SET status='filtered', filter_reason='duplicate' WHERE id=?",
+                                  (row["id"],)).rowcount
+        else:
+            known.add(dict(row), row["id"])
+    return old, copies
 
 
 def notify(con, cfg, run_id, errors):

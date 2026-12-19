@@ -59,7 +59,7 @@ html{scroll-padding-top:72px}summary{padding:3px 0}.note button.x{min-width:24px
 .rr details.read>summary::before{content:"▸";color:var(--mute);flex:none}.rr details.read[open]>summary::before{content:"▾"}
 .rr .why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;min-width:0}.rr details.read[open] .why{-webkit-line-clamp:unset}
 .rr.gone{display:block;padding:10px 16px;border-left:3px solid var(--good)}.filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}.filters .lanes{margin:0;min-width:0}
-@media (max-width:720px){.rr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t f" "w w" "r r" "a a"}.rr>.acts{margin-top:8px}.rr .why{-webkit-line-clamp:2}.filters .lanes{flex:1 1 100%}}.chip.v{margin-left:6px;white-space:nowrap}.chip.v.far{color:var(--warn)}.chip.v.open{color:var(--good)}
+@media (max-width:720px){.rr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t f" "w w" "r r" "a a"}.rr>.acts{margin-top:8px}.rr .why{-webkit-line-clamp:2}.filters .lanes{flex:1 1 100%}}.chip.v{margin-left:6px;white-space:nowrap}.chip.v.far{color:var(--warn)}.chip.v.open{color:var(--good)}.old{color:var(--warn)}
 details.menu{position:relative;display:inline-block}details.menu>summary{list-style:none;margin:0;background:none;border:1px solid transparent;border-radius:8px;padding:6px 8px;color:var(--acc)}details.menu>summary:hover{text-decoration:underline}details.menu>summary::-webkit-details-marker{display:none}
 details.menu .list{position:absolute;z-index:4;left:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px var(--shade);padding:6px;display:flex;flex-direction:column;min-width:230px;max-width:min(300px,86vw)}
 details.menu.up .list{top:auto;bottom:calc(100% + 4px)}.rush details.menu,.acts details.menu{margin:0}details.menu .list button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:6px}details.menu .list button:hover,details.menu .list button:focus-visible{background:var(--chip)}details.menu .list .m{padding:2px 10px}
@@ -952,10 +952,30 @@ def verdict_chip(verdict):
     return f" <span class='chip v {verdict[0]}'>{e(verdict[1])}</span>" if verdict else ""
 
 
+def posted_words(j):
+    """'posted 3 days ago'; an old posting says it may be closed. '' when the posting gives no date."""
+    try:
+        raw, src = j["posted"], j["source"]
+    except (IndexError, KeyError):
+        return ""
+    try:
+        p = dt.datetime.fromisoformat(str(raw or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if p.tzinfo is None:
+        p = p.replace(tzinfo=dt.timezone.utc)
+    days = max(0, (dt.datetime.now(dt.timezone.utc) - p).days)
+    ago = ("posted today" if days == 0 else "posted yesterday" if days == 1 else f"posted {days} days ago" if days < 60
+           else f"posted {days // 30} months ago" if days < 730 else f"posted {days // 365} years ago")
+    if pipeline.too_old(radar_rules(), {"posted": raw, "source": src}):
+        return f"<span class=old>{ago}: it may be closed</span>"
+    return ago
+
+
 def where_line(j, verdict=None):
     bits = [f"<span class=co>{e(j['company'] or '')}</span>" if j["company"] else "",
             e(j["location"] or ""), "remote" if j["remote"] and "remote" not in str(j["location"] or "").lower() else "",
-            e(salary_words(j["salary"])) if j["salary"] else ""]
+            e(salary_words(j["salary"])) if j["salary"] else "", posted_words(j)]
     return " · ".join(x for x in bits if x) + verdict_chip(verdict)
 
 

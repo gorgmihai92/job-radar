@@ -421,7 +421,7 @@
  },
  "rules": {
   "'intern' inside a word": "kept",
-  "Treg, posted 61 days ago (listed means open)": "kept",
+  "Treg, posted 61 days ago (Hirebase finds old postings again)": "too old",
   "avoid-list company": "avoid-list company",
   "company board, posted 61 days ago": "kept",
   "excluded word: engineer": "excluded title word",
@@ -457,7 +457,7 @@
  "rules_by_new_profile": {
   "Berlin, remote in my country": {
    "'intern' inside a word": "location",
-   "Treg, posted 61 days ago (listed means open)": "location",
+   "Treg, posted 61 days ago (Hirebase finds old postings again)": "location",
    "avoid-list company": "location",
    "company board, posted 61 days ago": "location",
    "excluded word: engineer": "excluded title word",
@@ -492,7 +492,7 @@
   },
   "Bucharest, remote worldwide": {
    "'intern' inside a word": "kept",
-   "Treg, posted 61 days ago (listed means open)": "kept",
+   "Treg, posted 61 days ago (Hirebase finds old postings again)": "too old",
    "avoid-list company": "kept",
    "company board, posted 61 days ago": "kept",
    "excluded word: engineer": "excluded title word",
@@ -527,7 +527,7 @@
   },
   "Cluj, no remote": {
    "'intern' inside a word": "location",
-   "Treg, posted 61 days ago (listed means open)": "location",
+   "Treg, posted 61 days ago (Hirebase finds old postings again)": "location",
    "avoid-list company": "location",
    "company board, posted 61 days ago": "location",
    "excluded word: engineer": "excluded title word",
@@ -562,7 +562,7 @@
   },
   "Lisbon, remote Europe, moves to Copenhagen": {
    "'intern' inside a word": "kept",
-   "Treg, posted 61 days ago (listed means open)": "kept",
+   "Treg, posted 61 days ago (Hirebase finds old postings again)": "too old",
    "avoid-list company": "kept",
    "company board, posted 61 days ago": "kept",
    "excluded word: engineer": "excluded title word",
@@ -598,7 +598,7 @@
  },
  "rules_wanted_phrase_and_junior_research": {
   "'intern' inside a word": "kept",
-  "Treg, posted 61 days ago (listed means open)": "kept",
+  "Treg, posted 61 days ago (Hirebase finds old postings again)": "too old",
   "avoid-list company": "kept",
   "company board, posted 61 days ago": "kept",
   "excluded word: engineer": "kept",
@@ -823,6 +823,7 @@
   {
    "body": {
     "lexical": {
+     "days_ago": 30,
      "experience_levels": [
       "Mid-Level",
       "Senior",
@@ -854,6 +855,7 @@
   {
    "body": {
     "lexical": {
+     "days_ago": 30,
      "experience_levels": [
       "Mid-Level",
       "Senior",
@@ -890,6 +892,7 @@
   {
    "body": {
     "lexical": {
+     "days_ago": 30,
      "experience_levels": [
       "Mid-Level",
       "Senior",
@@ -921,6 +924,7 @@
   {
    "body": {
     "lexical": {
+     "days_ago": 30,
      "experience_levels": [
       "Mid-Level",
       "Senior",

@@ -1503,7 +1503,7 @@ RULE_CASES = [   # (name, job): how the hard rules treat each kind of posting, f
     ("junior researcher", {"title": "Junior UX Researcher", "remote": True}),
     ("free board, posted 61 days ago", {"title": "Product Designer", "remote": True, "source": "himalayas", "posted": "2026-01-01T00:00:00+00:00"}),
     ("free board, posted 2 days ago", {"title": "Product Designer", "remote": True, "source": "himalayas", "posted": "2026-03-01T00:00:00+00:00"}),
-    ("Treg, posted 61 days ago (listed means open)", {"title": "Product Designer", "remote": True, "posted": "2026-01-01T00:00:00+00:00"}),
+    ("Treg, posted 61 days ago (Hirebase finds old postings again)", {"title": "Product Designer", "remote": True, "posted": "2026-01-01T00:00:00+00:00"}),
     ("company board, posted 61 days ago", {"title": "Product Designer", "remote": True, "source": "greenhouse:acme", "posted": "2026-01-01T00:00:00+00:00"}),
 ]
 NOW = "2026-03-03T00:00:00+00:00"           # fixed, so "too old" does not depend on the day the tests run
@@ -1799,6 +1799,50 @@ def test_choose_profile():
         assert False, "a closed window must not open someone's radar"
     except SystemExit:
         pass
+
+
+def test_copies_and_old_postings():
+    """One role is one card: a company name that starts the same, other punctuation in the title, or a recruiter or job
+    site posting the employer's text under its own name. Old postings from Treg and copies leave the Radar."""
+    import datetime as d
+    import time
+    from radar import pipeline
+    text = " ".join(f"word{i}" for i in range(200))
+    other = " ".join(f"other{i}" for i in range(200))
+    k = pipeline.Roles()
+    k.add({"company": "Saxo", "title": "Senior Product Designer, Website", "description": text}, "a")
+    k.add({"company": "Raiffeisen Bank Romania", "title": "UX Designer Lead", "description": text}, "b")
+    k.add({"company": "Adavo AB", "title": "Lead UX Designer", "description": other}, "c")
+    assert k.copy_of({"company": "Saxo Bank", "title": "Senior Product Designer - Website", "description": other}) == "a"
+    assert k.copy_of({"company": "Undelucram.ro", "title": "UX Designer Lead", "description": text}) == "b"
+    assert k.copy_of({"company": "Adavo", "title": "Lead UX-Designer", "description": text}) == "c"
+    assert k.copy_of({"company": "Undelucram.ro", "title": "UX Designer Lead", "description": other}) is None   # another role
+    assert k.copy_of({"company": "Raiffeisen Bank Romania", "title": "UX Researcher", "description": text}) is None
+    assert k.copy_of({"company": "Raiffeisen Bank Romania", "title": "UX Designer Lead", "description": text}, "b") is None
+    r = {"max_age_days": 30}
+    now = d.datetime.now(d.timezone.utc)
+    ago = lambda n: (now - d.timedelta(days=n)).isoformat()
+    assert pipeline.too_old(r, {"source": "treg:hirebase:dover", "posted": ago(400)})          # found again, posted long ago
+    assert not pipeline.too_old(r, {"source": "treg:hirebase:dover", "posted": ago(3)})
+    assert not pipeline.too_old(r, {"source": "greenhouse:acme", "posted": ago(400)})          # the employer's open list
+    assert not pipeline.too_old(r, {"source": "himalayas", "posted": "not a date"})
+    con = fresh_con()
+    add = lambda jid, status, company, title, posted, desc, t: con.execute(
+        "INSERT INTO jobs(id,source,company,title,url,description,posted,first_seen,last_seen,status,fit) VALUES(?,?,?,?,?,?,?,?,?,?,7)",
+        (jid, "treg:hirebase:linkedin", company, title, "https://example.com/" + jid, desc, posted, t, t, status))
+    t = time.time()
+    add("old", "scored", "Antit", "UX Designer", ago(800), other, t)
+    add("kept", "scored", "Stilta", "Product Designer", ago(4), other + " x", t)
+    add("turned", "dismissed", "Saxo", "Senior Product Designer", ago(9), text, t - 99)
+    add("again", "scored", "Saxo Bank", "Senior Product Designer", ago(2), text, t)
+    add("first", "scored", "Raiffeisen Bank Romania", "UX Designer Lead", ago(3), text + " y", t - 50)
+    add("repost", "scored", "Undelucram.ro", "UX Designer Lead", ago(2), text + " y", t)
+    assert pipeline.tidy_cards(con, P.config()) == (1, 2)
+    st = dict(con.execute("SELECT id, COALESCE(filter_reason, status) FROM jobs").fetchall())
+    assert st == {"old": "too old", "kept": "scored", "turned": "dismissed", "again": "duplicate", "first": "scored",
+                  "repost": "duplicate"}
+    q = list(pipeline.treg_queries(P.config(), pipeline.db.lanes(con), "S", "2026-03-01T00:00:00+00:00"))
+    assert q and all(b["lexical"]["days_ago"] == P.config()["rules"]["max_age_days"] for _, _, b, _ in q)
 
 
 def test_dark_wake():
