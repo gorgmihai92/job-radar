@@ -1861,6 +1861,58 @@ def test_dark_wake():
         wake.subprocess.run = saved
 
 
+def test_cvs_by_kind():
+    """Profile, Your CVs: one CV for each version in facts.toml, made without a job or Claude. The general CV comes first
+    and may run to two pages; the others fit one. Lines leave evenly: the longest entry loses its last line first, and a
+    role's only line goes before a section's (the role still shows). Held lines never reach a CV."""
+    from radar import cvs
+    fx = facts.load()
+    assert cvs.kinds(fx) == [("full", "General"), ("product", "Product designer")]
+    assert cvs.file_name(fx, "product") == "Test-Person-CV-Product-designer"
+    by = {"r1": {"id": "r1", "kind": "role"}, "r2": {"id": "r2", "kind": "role"},
+          "sec": {"id": "sec", "kind": "role", "family": "section"}, "ess": {"id": "ess", "kind": "role", "family": "section", "extra": True}}
+    lines = [("a1", "r1"), ("a2", "r1"), ("a3", "r1"), ("b1", "r2"), ("s1", "sec"), ("e1", "ess"), ("e2", "ess")]
+    by.update({i: {"id": i, "kind": "bullet", "parent": par} for i, par in lines})
+    ids = ["r1", "r2", "sec", "ess"] + [i for i, _ in lines]
+    order = cvs.drop_order({"by_id": by}, ids)
+    assert order == ["e2", "e1", "a3", "a2", "b1", "a1", "s1"], order
+    saved = (facts.render, facts.pages)            # no Chrome: a page for every two lines
+    try:
+        facts.render = lambda fx_, keep, name, hint="", t=None: Path(f"/x/{name}-{sum(by[i]['kind'] == 'bullet' for i in keep)}.pdf")
+        facts.pages = lambda path: (int(Path(path).stem.rsplit("-", 1)[1]) + 1) // 2
+        path, left_out = cvs.fit({"by_id": by}, ids, "cv", "", 2)
+        assert left_out == 3 and path.name == "cv-4.pdf", (path, left_out)      # the fewest lines out to fit two pages
+        assert cvs.fit({"by_id": by}, ids, "cv", "", 9) == (Path("/x/cv-7.pdf"), 0)
+        made, before = [], P.facts_path.read_text()
+        facts.render = lambda fx_, keep, name, hint="", t=None: made.append(keep) or Path(f"/x/{name}-1.pdf")
+        P.facts_path.write_text(before + '\n[[fact]]\nid = "held-line"\nkind = "bullet"\nparent = "role-acme"\n'
+                                'text = "A line to confirm."\nsource = "test"\ntags = ["core"]\nhold = true\n')
+        try:
+            got = cvs.make("product")
+        finally:
+            P.facts_path.write_text(before)
+        assert got["pages"] == 1 and got["trimmed"] == 0
+        assert "role-acme" in made[-1] and "held-line" not in made[-1]      # lines to confirm stay out
+        try:
+            cvs.make("nope")
+            raise AssertionError("an unknown kind must fail")
+        except KeyError:
+            pass
+    finally:
+        facts.render, facts.pages = saved
+    html = cvs.section()
+    assert "Your CVs" in html and html.count("cvrow") == 2 and "Not made yet" in html and "Make it" in html
+    out = P.documents / (cvs.file_name(fx, "product") + ".html")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("<p>cv</p>")
+    try:
+        row = cvs.row(fx, "product", facts_changed=True)
+        assert "Open ↗" in row and "Download" in row and "Make again" in row and "Your facts changed since" in row
+        assert f"/files/{out.name}" in row
+    finally:
+        out.unlink()
+
+
 if __name__ == "__main__":          # without pytest: every check, in file order
     names = [n for n in list(globals()) if n.startswith("test_")]
     for n in names:

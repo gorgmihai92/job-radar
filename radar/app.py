@@ -11,7 +11,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import db, facts, packet, pipeline, profile, settings, setup, sources
+from . import cvs, db, facts, packet, pipeline, profile, settings, setup, sources
 
 LOCK = threading.Lock()
 STATE = {"running": False, "log": [], "jobs": {}}
@@ -49,6 +49,7 @@ html{scroll-padding-top:72px}summary{padding:3px 0}.note button.x{min-width:24px
 .farbox{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--ink);min-height:24px}.farbox input{width:24px;height:24px;margin:0;accent-color:var(--acc)}
 .skip{position:absolute;left:8px;top:-60px;z-index:20;background:var(--card);padding:8px 12px;border-radius:8px;border:1px solid var(--line)}.skip:focus{top:8px}
 .docrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}.docrow b{min-width:5.5rem}.docrow .sep{color:var(--mute)}.docrow a{display:inline-block;padding:3px 0}
+.cvrow b{min-width:14rem}.cvrow .m{min-width:8.5rem}.cvrow .old{flex-basis:100%}
 .keyfold{margin:0;font-size:13px}.keyfold>summary{color:var(--mute);margin:0}.keyfold[open]{flex-basis:100%}.keyfold dl{grid-template-columns:auto 1fr;margin:6px 0}.keyfold kbd{margin:0}
 .ph .row:has(.hstate){flex-wrap:wrap}.person{margin:8px 0 6px}.person p{margin:2px 0}.pname b{font-size:17px;margin-right:6px}.acts.fuacts{margin:4px 0 0;gap:2px 4px}.fuacts button{padding:3px 8px;font-size:14px}.hstate{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.hstate .acts{margin:0;justify-content:flex-end}@media (max-width:620px){.hstate{align-items:flex-start;flex-basis:100%}.hstate .acts{justify-content:flex-start}}
 .rr{padding:10px 16px;margin:0 0 8px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"t f a" "w w w" "r r r";column-gap:12px;align-items:center}
@@ -2057,9 +2058,9 @@ def v_profile(con, q):
     held = settings.held_section(act)
     return page("Profile", "<header class=ph><h1>Profile</h1>" + settings.person_head(act) + "<p class=m>"
                 + ("<a href='#held'>Waiting for your OK</a> · " if held else "")
-                + "<a href='#answers'>Your answers</a> · <a href='#facts'>All facts</a> · <a href='#documents'>Where these came from</a></p></header>"
-                + held + answers_section(con) + settings.facts_section(act) + settings.documents_section(act, settings._rebuild_notice())
-                + f"<script>{settings.SETTINGS_JS}{settings.FACTS_JS}</script>", "/profile")
+                + "<a href='#cvs'>Your CVs</a> · <a href='#answers'>Your answers</a> · <a href='#facts'>All facts</a> · <a href='#documents'>Where these came from</a></p></header>"
+                + held + cvs.section() + answers_section(con) + settings.facts_section(act) + settings.documents_section(act, settings._rebuild_notice())
+                + f"<script>{settings.SETTINGS_JS}{settings.FACTS_JS}{cvs.JS}</script>", "/profile")
 
 
 LANE_STATES = (("every", "Every search"), ("extra", "Extra search"), ("off", "Off"))
@@ -2536,6 +2537,14 @@ def make_handler(ctx):
                     return self._json(409, {"error": "Set up your profile in Settings first."})
                 if self.path.startswith("/api/settings/"):
                     return self._json(*settings_post(ctx, self.path[len("/api/settings/"):], b))
+                if self.path == "/api/cv":               # a CV for one kind of work: rendered here, no Claude, no cost
+                    try:
+                        got = cvs.make(str(b.get("kind", "")))
+                    except KeyError:
+                        return self._json(400, {"error": "That kind of CV is not in your profile. Reload the page."})
+                    fx = facts.load()
+                    note = f"{cvs.label(fx, b['kind'])} CV made" + (f" ({got['trimmed']} line{'s' if got['trimmed'] != 1 else ''} left out to fit one page)" if got["trimmed"] else "") + "."
+                    return self._json(200, {"row": cvs.row(fx, b["kind"], facts_changed=False), "note": note})
                 con, cfg = ctx["con"], ctx["cfg"]
                 if self.path == "/api/run":
                     if any(j["kind"] == "search" for j in jobs_running()):
